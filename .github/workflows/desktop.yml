@@ -43,6 +43,10 @@ jobs:
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             choco install ffmpeg -y --no-progress
           }
+      - name: Check media tools
+        run: |
+          ffmpeg -version
+          ffprobe -version
       - name: Test editor and native window on Linux
         if: runner.os == 'Linux'
         env:
@@ -57,6 +61,15 @@ jobs:
         run: |
           python -m pip install "pyinstaller>=6.17,<7"
           python -m PyInstaller --windowed --onedir --name KOMA-Desktop desktop/koma.py
+      - name: Launch the packaged Linux window
+        if: runner.os == 'Linux'
+        run: xvfb-run -a dist/KOMA-Desktop/KOMA-Desktop --check-startup
+      - name: Launch the packaged macOS window
+        if: runner.os == 'macOS'
+        run: dist/KOMA-Desktop.app/Contents/MacOS/KOMA-Desktop --check-startup
+      - name: Launch the packaged Windows window
+        if: runner.os == 'Windows'
+        run: python -c "import subprocess; subprocess.run(['dist/KOMA-Desktop/KOMA-Desktop.exe','--check-startup'],check=True,timeout=60)"
       - name: Archive macOS application bundle
         if: runner.os == 'macOS'
         run: tar -C dist -czf KOMA-Desktop-macOS.tar.gz KOMA-Desktop.app

@@ -598,5 +598,7 @@ class Studio:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    Studio(root)
+    studio = Studio(root)
+    if "--check-startup" in sys.argv[1:]:
+        root.after(350, studio.dispose)
     root.mainloop()

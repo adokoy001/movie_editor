@@ -22,7 +22,7 @@ class DesktopWindowCheck(unittest.TestCase):
             studio = Studio(window)
             try:
                 with tempfile.TemporaryDirectory() as tmp:
-                    source = Path(tmp) / "image.png"
+                    source = (Path(tmp) / "image.png").resolve()
                     studio.reset(Project((Clip(source, True, 0, 30),)), None)
                     studio.seek(11)
                     studio.split()

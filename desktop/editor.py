@@ -159,14 +159,16 @@ def load_project(path: Path) -> Project:
 
 
 def binary(name: str) -> str:
-    found = shutil.which(name)
-    if not found and os.name == "posix":
-        # Desktop launchers on macOS can have a different PATH from Terminal.
-        for prefix in ("/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin",
-                       "/opt/homebrew/bin", "/usr/local/bin"):
+    found = None
+    if sys.platform == "darwin":
+        # Prefer the full Homebrew formula when basic and full coexist.
+        for prefix in ("/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin"):
             found = shutil.which(name, path=prefix)
             if found:
                 break
+    found = found or shutil.which(name)
+    if not found and sys.platform == "darwin":
+        found = shutil.which(name, path="/opt/homebrew/bin:/usr/local/bin")
     if not found:
         raise EditorError(f"{name} が見つかりません。FFmpeg を導入してから起動してください。")
     return found

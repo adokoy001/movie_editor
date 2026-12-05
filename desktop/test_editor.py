@@ -17,7 +17,7 @@ from editor import (FPS, Cancelled, Clip, EditorError, Project, load_project, ne
 class ProjectChecks(unittest.TestCase):
     def test_split_save_relocate(self):
         with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / "edit"
+            folder = Path(tmp).resolve() / "edit"
             folder.mkdir()
             source = folder / "撮影 001.mp4"
             source.touch()
@@ -29,7 +29,7 @@ class ProjectChecks(unittest.TestCase):
             path = folder / "scene.koma.json"
             save_project(path, project)
             self.assertEqual(load_project(path), project)
-            moved = folder.rename(Path(tmp) / "moved")
+            moved = folder.rename(folder.with_name("moved"))
             self.assertEqual(load_project(moved / path.name).clips[1].path, moved / source.name)
             self.assertEqual(json.loads((moved / path.name).read_text(encoding="utf-8"))["clips"][0]["file"], source.name)
 
