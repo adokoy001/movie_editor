@@ -12,10 +12,13 @@ import threading
 import sys
 import unicodedata
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
+from stat import S_ISREG
 from typing import Callable
 
 FPS = 30
+MAX_LAYERS = 10
 RATIOS = {"16:9": (16, 9), "9:16": (9, 16), "1:1": (1, 1)}
 STILLS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 Progress = Callable[[float, str], None]
@@ -36,6 +39,32 @@ def integer(value, low: int, high: int) -> int:
 
 
 @dataclass(frozen=True)
+class Overlay:
+    path: Path
+    start: int = 0
+    x: float = .625
+    y: float = .625
+    width: float = .34
+    height: float = .34
+    fit: str = "contain"
+    opacity: int = 100
+    enabled: bool = True
+    matte: bool = False  # Older split/PiP panes used a black background.
+
+    def check(self) -> None:
+        integer(self.start, 0, 2**31 - 1)
+        integer(self.opacity, 0, 100)
+        if (not isinstance(self.path, Path) or self.fit not in ("contain", "cover")
+                or type(self.enabled) is not bool or type(self.matte) is not bool):
+            raise EditorError("レイヤーの素材または表示設定を読み取れません。")
+        rect = (self.x, self.y, self.width, self.height)
+        if (any(type(n) not in (int, float) or not 0 <= n <= 1 for n in rect)
+                or self.width == 0 or self.height == 0
+                or self.x + self.width > 1 + 1e-9 or self.y + self.height > 1 + 1e-9):
+            raise EditorError("レイヤーの位置とサイズを画面内に収めてください。")
+
+
+@dataclass(frozen=True)
 class Clip:
     path: Path
     still: bool
@@ -52,6 +81,7 @@ class Clip:
     fade_out: int = 0
     caption_size: str = "normal"
     caption_color: str = "#ffffff"
+    layers: tuple[Overlay, ...] = ()
 
     @property
     def frames(self) -> int:
@@ -59,7 +89,27 @@ class Clip:
 
     @property
     def active_overlay(self) -> Path | None:
-        return self.overlay if self.layout != "single" else None
+        return self.overlay if not self.layers and self.layout != "single" else None
+
+    def expanded_layers(self, ratio: str = "16:9") -> tuple[Overlay, ...]:
+        """Expose legacy side-by-side and inset panes as editable layers."""
+        if self.layers or self.overlay is None:
+            return self.layers
+        if self.layout == "splitH":
+            rect = (.5, 0, .5, 1)
+        elif self.layout == "splitV":
+            rect = (0, .5, 1, .5)
+        else:
+            rw, rh = RATIOS[ratio]
+            margin = .035 * min(rw, rh)
+            mx, my = margin / rw, margin / rh
+            rect = (mx if self.corner[1] == "l" else 1 - .34 - mx,
+                    my if self.corner[0] == "t" else 1 - .34 - my, .34, .34)
+        return (Overlay(self.overlay, self.overlay_in, *rect, fit=self.fit,
+                        enabled=self.layout != "single", matte=True),)
+
+    def visible_layers(self, ratio: str) -> tuple[Overlay, ...]:
+        return tuple(layer for layer in self.expanded_layers(ratio) if layer.enabled and layer.opacity)
 
     @property
     def fades(self) -> tuple[int, int]:
@@ -82,6 +132,12 @@ class Clip:
             raise EditorError("画面合成またはテロップの設定を読み取れません。")
         if type(self.still) is not bool or not isinstance(self.caption, str) or len(self.caption) > 160:
             raise EditorError("クリップ設定を読み取れません。")
+        if not isinstance(self.layers, tuple) or len(self.layers) > MAX_LAYERS:
+            raise EditorError(f"レイヤーは1カットにつき最大{MAX_LAYERS}枚です。")
+        for layer in self.layers:
+            if not isinstance(layer, Overlay):
+                raise EditorError("レイヤーを読み取れません。")
+            layer.check()
 
 
 @dataclass(frozen=True)
@@ -109,7 +165,9 @@ class Project:
         mid = c.start + local_frame
         left = replace(c, end=mid, fade_in=min(c.fade_in, local_frame // 2), fade_out=0)
         overlay_in = min(2**31 - 1, c.overlay_in + local_frame) if c.overlay else 0
-        right = replace(c, start=mid, overlay_in=overlay_in, fade_in=0,
+        layers = tuple(replace(layer, start=min(2**31 - 1, layer.start + local_frame))
+                       for layer in c.layers)
+        right = replace(c, start=mid, overlay_in=overlay_in, layers=layers, fade_in=0,
                         fade_out=min(c.fade_out, (c.frames - local_frame) // 2))
         return replace(self, clips=(*self.clips[:index], left, right, *self.clips[index + 1:]))
 
@@ -133,6 +191,7 @@ def same_file(a: Path, b: Path) -> bool:
 def ensure_output(path: Path, project: Project) -> None:
     media = [c.path for c in project.clips]
     media.extend(c.overlay for c in project.clips if c.overlay)
+    media.extend(layer.path for c in project.clips for layer in c.layers)
     if project.music:
         media.append(project.music)
     if any(same_file(path, p) for p in media):
@@ -149,7 +208,7 @@ def save_project(path: Path, project: Project) -> None:
         except ValueError:  # Different Windows drives.
             return str(p.resolve())
 
-    data = {"format": "koma-desktop", "version": 2, "fps": FPS, "ratio": project.ratio,
+    data = {"format": "koma-desktop", "version": 3, "fps": FPS, "ratio": project.ratio,
             "music": relative(project.music) if project.music else None,
             "music_volume": project.music_volume, "clips": [
                 {"file": relative(c.path), "still": c.still, "in": c.start, "out": c.end,
@@ -157,7 +216,11 @@ def save_project(path: Path, project: Project) -> None:
                  "overlay": relative(c.overlay) if c.overlay else None,
                  "overlay_in": c.overlay_in, "layout": c.layout, "corner": c.corner,
                  "fit": c.fit, "fade_in": c.fade_in, "fade_out": c.fade_out,
-                 "caption_size": c.caption_size, "caption_color": c.caption_color}
+                 "caption_size": c.caption_size, "caption_color": c.caption_color,
+                 "layers": [{"file": relative(layer.path), "start": layer.start, "x": layer.x,
+                             "y": layer.y, "width": layer.width, "height": layer.height,
+                             "fit": layer.fit, "opacity": layer.opacity, "enabled": layer.enabled,
+                             "matte": layer.matte} for layer in c.layers]}
                 for c in project.clips]}
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
@@ -184,16 +247,26 @@ def load_project(path: Path) -> Project:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-        if (data["format"] != "koma-desktop" or data["version"] not in (1, 2)
+        if (data["format"] != "koma-desktop" or data["version"] not in (1, 2, 3)
                 or data["fps"] != FPS):
             raise EditorError("対応していないプロジェクト形式です。")
+
+        def read_layers(rows) -> tuple[Overlay, ...]:
+            if not isinstance(rows, list) or len(rows) > MAX_LAYERS:
+                raise EditorError(f"レイヤーは1カットにつき最大{MAX_LAYERS}枚です。")
+            return tuple(Overlay(media(r["file"]), start=r["start"], x=r["x"], y=r["y"],
+                                 width=r["width"], height=r["height"], fit=r["fit"],
+                                 opacity=r["opacity"], enabled=r["enabled"],
+                                 matte=r.get("matte", False)) for r in rows)
+
         clips = tuple(Clip(media(c["file"]), c["still"], c["in"], c["out"], c["volume"],
                            c["caption"], overlay=media(c["overlay"]) if c.get("overlay") is not None else None,
                            overlay_in=c.get("overlay_in", 0), layout=c.get("layout", "single"),
                            corner=c.get("corner", "br"), fit=c.get("fit", "contain"),
                            fade_in=c.get("fade_in", 0), fade_out=c.get("fade_out", 0),
                            caption_size=c.get("caption_size", "normal"),
-                           caption_color=c.get("caption_color", "#ffffff")) for c in data["clips"])
+                           caption_color=c.get("caption_color", "#ffffff"),
+                           layers=read_layers(c.get("layers", []))) for c in data["clips"])
         project = Project(clips, data["ratio"], media(data["music"]) if data["music"] is not None
                           else None, data["music_volume"])
         project.check()
@@ -230,11 +303,23 @@ class MediaInfo:
 
 
 def probe(path: Path) -> MediaInfo:
-    if not path.is_file():
-        raise EditorError(f"素材が見つかりません：{path}")
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        raise EditorError(f"素材が見つかりません：{path}") from None
+    if not S_ISREG(stat.st_mode):
+        raise EditorError(f"素材ファイルを選んでください：{path}")
+    return _probe_file(path.resolve(), stat.st_size, stat.st_mtime_ns)
+
+
+@lru_cache(maxsize=256)
+def _probe_file(path: Path, size: int, mtime_ns: int) -> MediaInfo:
+    # Scrubbing a stack should not launch another ffprobe per layer at every frame.
+    # The stat values in the cache key invalidate metadata when media is replaced.
+    single_image = ["-f", "image2", "-pattern_type", "none"] if path.suffix.lower() in STILLS else []
     result = subprocess.run(
         [binary("ffprobe"), "-v", "error", "-protocol_whitelist", "file", "-show_streams",
-         "-show_format", "-of", "json", str(path.resolve())],
+         "-show_format", "-of", "json", *single_image, str(path)],
         capture_output=True, timeout=30, **quiet_flags())
     if result.returncode:
         raise EditorError(f"素材を読み込めません：{path.name}")
@@ -273,7 +358,7 @@ def seconds(frames: int) -> str:
 
 
 def source_args(path: Path, still: bool, start: int) -> list[str]:
-    args = ["-protocol_whitelist", "file"]
+    args = ["-protocol_whitelist", "file", "-threads", "2"]
     if still:
         args += ["-loop", "1", "-framerate", str(FPS), "-f", "image2", "-pattern_type", "none"]
     elif start:
@@ -312,19 +397,22 @@ def caption_font(folder: Path) -> str:
     return ""
 
 
-def pane_filter(w: int, h: int, fit: str) -> str:
-    # Normalize both panes to square pixels and to the same 30 fps clock. Extending
+def pane_filter(w: int, h: int, fit: str, matte: bool = True) -> str:
+    # Normalize layers to square pixels and to the same 30 fps clock. Extending
     # before resampling also holds the last decoded picture when seeking near EOF.
     clock = f"tpad=stop_mode=clone:stop=-1,fps={FPS}:start_time=0"
+    conversion = (":alphablend=uniform_color,format=yuv420p" if matte
+                  else ",format=yuva420p")
     if fit == "cover":
         # Crop before upscaling: an ultrawide input should never require an
         # intermediate frame wider than the final pane. SAR matters for DVD media.
         crop = (f"crop=w='min(iw,max(1,round(ih*{w}/{h}/sar)))':"
                 f"h='min(ih,max(1,round(iw*sar*{h}/{w})))':exact=1")
-        return f"{clock},{crop},scale={w}:{h}:alphablend=uniform_color,format=yuv420p,setsar=1"
+        return f"{clock},{crop},scale={w}:{h}{conversion},setsar=1"
     scale = (f"scale=w='max(2,trunc(min({w},{h}*dar)/2)*2)':"
-             f"h='max(2,trunc(min({h},{w}/dar)/2)*2)':alphablend=uniform_color")
-    return f"{clock},{scale},format=yuv420p,setsar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black"
+             f"h='max(2,trunc(min({h},{w}/dar)/2)*2)'")
+    background = "black" if matte else "black@0"
+    return f"{clock},{scale}{conversion},setsar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:{background}"
 
 
 def caption_filter(clip: Clip, w: int, h: int, folder: Path) -> str:
@@ -349,45 +437,55 @@ def caption_filter(clip: Clip, w: int, h: int, folder: Path) -> str:
             "x=(w-tw)/2:y=h-th-h*0.07:fix_bounds=1")
 
 
-def scene(c: Clip, primary: MediaInfo, secondary: MediaInfo | None, w: int, h: int,
+def layer_axis(position: float, fraction: float, extent: int) -> tuple[int, int]:
+    # Use even pixels throughout 4:2:0 composition. Measure from the nearer
+    # edge so mirroring an inset keeps its size and its margin identical.
+    left = min(extent - 2, 2 * round(position * extent / 2))
+    if position + fraction >= 1 - 1e-9:
+        return left, extent - left
+    size = max(2, 2 * round(fraction * extent / 2))
+    if position > .5:
+        left = extent - size - 2 * round((1 - position - fraction) * extent / 2)
+    return max(0, min(left, extent - size)), size
+
+
+def scene(c: Clip, sources: dict[Path, MediaInfo], ratio: str, w: int, h: int,
           frame: int, folder: Path) -> tuple[list[str], str]:
     """Build inputs and one video filter graph for a preview, a still or a cut."""
+    primary = sources[c.path]
     if primary.video is None:
         raise EditorError(f"映像を読み込めません：{c.path.name}")
     args = source_args(c.path, c.still, c.start + frame)
-    main = f"[0:{primary.video}]"
-    if c.active_overlay:
-        path = c.active_overlay
+    main_w, main_h = w, h
+    if c.layers or c.active_overlay:
+        if c.layout == "splitH":
+            main_w = 2 * round(w / 4)
+        elif c.layout == "splitV":
+            main_h = 2 * round(h / 4)
+    graph = f"[0:{primary.video}]" + pane_filter(main_w, main_h, c.fit)
+    if (main_w, main_h) != (w, h):
+        graph += f",pad={w}:{h}:0:0:black"
+
+    for index, layer in enumerate(c.visible_layers(ratio), 1):
+        path = layer.path
+        secondary = sources[path]
         still = path.suffix.lower() in STILLS
-        if secondary is None or secondary.video is None or (not still and not secondary.frames):
+        if secondary.video is None or (not still and not secondary.frames):
             raise EditorError(f"追加映像を読み込めません：{path.name}")
-        overlay_frame = c.overlay_in + frame
+        overlay_frame = layer.start + frame
         start = min(overlay_frame, max(0, secondary.frames - 1))
         args += source_args(path, still, start)
-        if c.layout == "splitH":
-            left = 2 * round(w / 4)
-            main_box, sub_box = (left, h), (w - left, h)
-            join = "hstack=inputs=2"
-        elif c.layout == "splitV":
-            top = 2 * round(h / 4)
-            main_box, sub_box = (w, top), (w, h - top)
-            join = "vstack=inputs=2"
-        else:
-            main_box = (w, h)
-            sub_box = (2 * round(w * .34 / 2), 2 * round(h * .34 / 2))
-            margin = 2 * round(min(w, h) * .035 / 2)
-            x = margin if c.corner[1] == "l" else w - sub_box[0] - margin
-            y = margin if c.corner[0] == "t" else h - sub_box[1] - margin
-            join = f"overlay=x={x}:y={y}"
-        sub = pane_filter(*sub_box, c.fit)
+        x, layer_w = layer_axis(layer.x, layer.width, w)
+        y, layer_h = layer_axis(layer.y, layer.height, h)
+        sub = pane_filter(layer_w, layer_h, layer.fit, layer.matte)
         if not still and overlay_frame >= secondary.frames:
             # The last video sample can fall between two 30 fps ticks. Seek inside
             # the file, then take the next (padded) tick to hold the true last frame.
             sub += ",trim=start_frame=1,setpts=PTS-STARTPTS"
-        graph = (f"{main}{pane_filter(*main_box, c.fit)}[base];"
-                 f"[1:{secondary.video}]{sub}[sub];[base][sub]{join}")
-    else:
-        graph = main + pane_filter(w, h, c.fit)
+        if layer.opacity < 100:
+            sub += f",format=yuva420p,lut=a=val*{layer.opacity}/100"
+        graph += (f"[base{index}];[{index}:{secondary.video}]{sub}[layer{index}];"
+                  f"[base{index}][layer{index}]overlay=x={x}:y={y}:alpha=straight")
 
     fade_in, fade_out = c.fades
     if fade_in or fade_out:
@@ -410,9 +508,10 @@ def still_frame(c: Clip, info: MediaInfo, ratio: str, frame: int, *, edge: int =
             or type(edge) is not int or not 32 <= edge <= 1080 or edge % 2):
         raise EditorError("プレビューの位置または解像度が範囲外です。")
     w, h = dimensions(ratio, edge)
-    secondary = probe(c.active_overlay) if c.active_overlay else None
+    sources = {layer.path: probe(layer.path) for layer in c.visible_layers(ratio)}
+    sources[c.path] = info
     with tempfile.TemporaryDirectory(prefix="koma-frame-") as tmp:
-        args, vf = scene(c, info, secondary, w, h, frame, Path(tmp))
+        args, vf = scene(c, sources, ratio, w, h, frame, Path(tmp))
         result = subprocess.run(
             [binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", *args,
              "-filter_complex_threads", "2", "-filter_complex", vf, "-map", "[picture]", "-an",
@@ -491,8 +590,8 @@ def render(project: Project, path: Path, edge: int, stop: threading.Event,
         raise Cancelled("書き出しを中止しました。")
     sources = {}
     for c in project.clips:
-        for source in (c.path, c.active_overlay):
-            if source is not None and source not in sources:
+        for source in (c.path, *(layer.path for layer in c.visible_layers(project.ratio))):
+            if source not in sources:
                 sources[source] = probe(source)
         info = sources[c.path]
         if info.video is None or c.still != (c.path.suffix.lower() in STILLS):
@@ -511,9 +610,9 @@ def render(project: Project, path: Path, edge: int, stop: threading.Event,
             label = f"{i + 1}/{len(project.clips)}  {c.path.name}"
             progress(.9 * offset / project.frames, label)
             info = sources[c.path]
-            args, vf = scene(c, info, sources.get(c.active_overlay), w, h, 0, folder)
+            args, vf = scene(c, sources, project.ratio, w, h, 0, folder)
             if info.audio is None or c.still:
-                audio = "2:a:0" if c.active_overlay else "1:a:0"
+                audio = f"{1 + len(c.visible_layers(project.ratio))}:a:0"
                 args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
             else:
                 audio = f"0:{info.audio}"

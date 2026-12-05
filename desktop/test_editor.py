@@ -10,7 +10,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from editor import (FPS, Cancelled, Clip, EditorError, Project, load_project, new_clip,
+from editor import (FPS, Cancelled, Clip, EditorError, Overlay, Project, load_project, new_clip,
                     probe, render, save_frame, save_project, still_frame)
 
 
@@ -52,7 +52,15 @@ class ProjectChecks(unittest.TestCase):
             edited = replace(project.clips[0], overlay=secondary, overlay_in=12,
                              layout="pip", corner="tl", fit="cover", fade_in=3, fade_out=5,
                              caption_size="large", caption_color="#aabbcc")
-            project = replace(project, clips=(edited,))
+            legacy["version"] = 2
+            legacy["clips"][0].update(overlay=secondary.name, overlay_in=12, layout="pip", corner="tl",
+                                      fit="cover", fade_in=3, fade_out=5, caption_size="large",
+                                      caption_color="#aabbcc")
+            path.write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+            project = load_project(path)
+            self.assertEqual(project.clips, (edited,))
+            layer, = edited.expanded_layers(project.ratio)
+            self.assertEqual((layer.path, layer.start, layer.fit), (secondary, 12, "cover"))
             save_project(path, project)
             self.assertEqual(load_project(path), project)
             moved = folder.rename(folder.with_name("移動先"))
@@ -68,6 +76,48 @@ class ProjectChecks(unittest.TestCase):
             with self.assertRaises(EditorError):
                 save_project(moved / secondary.name, restored)
             self.assertEqual((moved / secondary.name).read_bytes(), b"")
+
+    def test_ten_layer_project_validation_split_and_relocation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve() / "編集"
+            folder.mkdir()
+            base = folder / "撮影.mp4"
+            base.touch()
+            layers = tuple(Overlay(folder / f"副映像 {i}.mp4", start=i, x=.1, y=.2, width=.4,
+                                   height=.6, opacity=10 * i, enabled=i != 9) for i in range(10))
+            for layer in layers:
+                layer.path.touch()
+            clip = Clip(base, False, 2, 32, layers=layers)
+            project = Project((clip,), "1:1")
+            left, right = project.split(0, 7).clips
+            self.assertEqual(left.layers, layers)
+            self.assertEqual(right.layers, tuple(replace(layer, start=layer.start + 7) for layer in layers))
+            path = folder / "layers.koma.json"
+            save_project(path, project)
+            self.assertEqual(load_project(path), project)
+            encoded = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(encoded["version"], 3)
+            self.assertEqual([item["file"] for item in encoded["clips"][0]["layers"]],
+                             [layer.path.name for layer in layers])
+            moved = folder.rename(folder.with_name("移動後"))
+            path = moved / path.name
+            restored = load_project(path)
+            self.assertEqual(restored.clips[0].layers,
+                             tuple(replace(layer, path=moved / layer.path.name) for layer in layers))
+            # Even a muted/hidden source must not be overwritten by a project save.
+            hidden = restored.clips[0].layers[-1].path
+            with self.assertRaises(EditorError):
+                save_project(hidden, restored)
+            self.assertEqual(hidden.read_bytes(), b"")
+            with self.assertRaises(EditorError):
+                replace(clip, layers=layers + (layers[0],)).check()
+            encoded["clips"][0]["layers"].append(encoded["clips"][0]["layers"][0])
+            path.write_text(json.dumps(encoded), encoding="utf-8")
+            with self.assertRaises(EditorError):
+                load_project(path)
+            for invalid in ({"width": 0}, {"x": .9}, {"opacity": 101}, {"start": -1}):
+                with self.subTest(invalid=invalid), self.assertRaises(EditorError):
+                    replace(clip, layers=(replace(layers[0], **invalid),)).check()
 
     def test_invalid_clip_and_source_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -159,6 +209,79 @@ class ExportChecks(unittest.TestCase):
     def audio_samples(self, path):
         data = self.ff("-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-")
         return struct.unpack(f"<{len(data) // 2}h", data)
+
+    def test_ten_video_layers_in_preview_and_mp4(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            source = folder / "primary.mp4"
+            background = (16, 24, 32)
+            self.ff("-f", "lavfi", "-i", "color=0x101820:s=96x96:r=30:d=1",
+                    "-f", "lavfi", "-i", "sine=f=440:d=1", "-c:v", "libx264", "-c:a", "aac", source)
+            colors = ("ff0000", "00ff00", "00aaff", "ff00ff", "c06020",
+                      "30c090", "fff080", "5520ec", "f02040", "2060f0")
+            rgb = [tuple(bytes.fromhex(color)) for color in colors]
+            layers = []
+            for i, color in enumerate(colors):
+                path = folder / f"映像 {i:02}.mp4"
+                size = "96x48" if i in (2, 3) else "96x96"
+                pattern = f"color=0x{color}:s={size}:r=30:d=0.4"
+                if i == 0:
+                    pattern += ",drawbox=c=yellow:t=fill:enable='gte(n,5)'"
+                if i in (2, 3):
+                    # A white left-hand strip disappears under a square center crop.
+                    pattern += ",drawbox=x=0:y=0:w=24:h=48:c=white:t=fill"
+                audio = []
+                if i in (0, 9):
+                    tone = 960 if i == 0 else 1320
+                    audio = ["-f", "lavfi", "-i", f"sine=f={tone}:d=0.4", "-c:a", "aac"]
+                self.ff("-f", "lavfi", "-i", pattern, *audio, "-c:v", "libx264", path)
+                if i < 8:
+                    layers.append(Overlay(path, start=3 if i == 0 else 0,
+                                          x=.015 + (i % 4) * .25, y=.025 + (i // 4) * .27,
+                                          width=.22, height=.22, fit="cover" if i == 2 else "contain"))
+                elif i == 8:
+                    layers.append(Overlay(path, x=.05, y=.6, width=.45, height=.32, fit="cover"))
+                else:
+                    layers.append(Overlay(path, x=.28, y=.68, width=.55, height=.25, fit="cover", opacity=50))
+
+            clip = Clip(source, False, 0, 24, layers=tuple(layers))
+            project = Project((clip,), "1:1").split(0, 6)
+            changed = (*layers[:6], replace(layers[6], opacity=0), replace(layers[7], enabled=False),
+                       layers[9], layers[8])
+            project = replace(project, clips=(*project.clips, replace(clip, end=6, layers=changed)))
+            movie, png = folder / "ten.mp4", folder / "frame.png"
+            render(project, movie, 480, threading.Event())
+            frames = self.rgb_frames(movie)
+            self.assertEqual(len(frames), 30 * 64 * 64 * 3)
+
+            def mix(a, b):
+                return tuple((left + right) // 2 for left, right in zip(a, b))
+
+            for frame in (0, 6, 23, 25):
+                save_frame(project, frame, png, edge=480)
+                snapshot = self.rgb_frames(png)
+                later = frame >= 24
+                samples = [(.92, .95, background), (.13, .78, rgb[8]),
+                           (.4, .78, rgb[8] if later else mix(rgb[8], rgb[9])),
+                           (.7, .78, mix(background, rgb[9]))]
+                for i, layer in enumerate(layers[:8]):
+                    expected = rgb[i]
+                    if i == 0 and 2 <= frame < 24:
+                        expected = (255, 255, 0)
+                    if later and i in (6, 7):
+                        expected = background
+                    samples.append((layer.x + .11, layer.y + .11, expected))
+                # The same white strip is cropped in layer 2 and preserved in layer 3.
+                samples.extend(((layers[2].x + .025, .13, rgb[2]), (layers[3].x + .025, .13, (255, 255, 255)),
+                                (layers[3].x + .11, .05, background)))
+                for x, y, color in samples:
+                    with self.subTest(frame=frame, x=x, y=y):
+                        self.assert_color(frames, frame, x, y, color)
+                        self.assert_color(snapshot, 0, x, y, color)
+            sound = self.audio_samples(movie)
+            self.assertGreater(self.amplitude(sound, .1, 440), 500)
+            for tone in (960, 1320):
+                self.assertLess(self.amplitude(sound, .1, tone), 50)
 
     def test_split_panes_offset_last_frame_and_silent_secondary(self):
         with tempfile.TemporaryDirectory() as tmp:

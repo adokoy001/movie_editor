@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from editor import Clip, MediaInfo, Project, load_project
+from editor import Clip, EditorError, MediaInfo, Project, load_project
 from koma import CAPTION_SIZES, CORNERS, FITS, LAYOUTS, Studio
 
 
@@ -69,6 +69,93 @@ class DesktopWindowCheck(unittest.TestCase):
                 studio.open()
             self.assertEqual([c.overlay for c in studio.project.clips], [moved, moved])
             self.assertEqual(studio.project.clips[0].corner, "tr")
+
+    def test_layer_manager_edits_undo_and_relinks_shared_sources(self):
+        studio = self.studio
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(studio, "inspect", return_value=MediaInfo(90, 0, 1)):
+            folder = Path(tmp).resolve()
+            source = folder / "base.png"
+            source.touch()
+            paths = [folder / f"素材 {i}.mp4" for i in range(10)]
+            for path in paths:
+                path.touch()
+            initial = Project((Clip(source, True, 0, 60),))
+            studio.reset(initial, None)
+            dialog = studio.manage_layers()
+            with patch("koma.filedialog.askopenfilenames", return_value=tuple(map(str, paths + [paths[0]]))), \
+                    self.assertRaises(EditorError):
+                dialog.add()
+            self.assertFalse(dialog.layers)
+            with patch("koma.filedialog.askopenfilenames", return_value=tuple(map(str, paths))):
+                dialog.add_button.invoke()
+            self.assertEqual([layer.path for layer in dialog.layers], paths)
+            self.assertTrue(dialog.add_button.instate(["disabled"]))
+            dialog.arrange_button.invoke()
+            self.assertTrue(all(layer.y >= .5 for layer in dialog.layers))
+            # The list displays the frontmost layer first; select from the actual listbox.
+            self.window.update()
+            dialog.listbox.selection_clear(0, "end")
+            dialog.listbox.selection_set(7)
+            dialog.listbox.event_generate("<<ListboxSelect>>")
+            self.window.update()
+            self.assertEqual(dialog.index, 2)
+            for key, value in (("x", "10"), ("y", "11"), ("width", "32"), ("height", "33"),
+                               ("start", "0.2"), ("opacity", "65"), ("fit", FITS["cover"])):
+                dialog.values[key].set(value)
+            dialog.enabled.set(False)
+            dialog.preview()
+            self.assertEqual(studio.project, initial)
+            dialog.front_button.invoke()
+            dialog.apply()
+            layers = studio.project.clips[0].layers
+            expected_order = [*paths[:2], paths[3], paths[2], *paths[4:]]
+            self.assertEqual([layer.path for layer in layers], expected_order)
+            edited = layers[3]
+            self.assertEqual((edited.x, edited.y, edited.width, edited.height), (.1, .11, .32, .33))
+            self.assertEqual((edited.start, edited.fit, edited.opacity, edited.enabled), (6, "cover", 65, False))
+            studio.undo(False)
+            self.assertEqual(studio.project, initial)
+            studio.undo(True)
+            self.assertEqual(studio.project.clips[0].layers, layers)
+            for cancel in (True, False):
+                dialog = studio.manage_layers()
+                dialog.select(3)
+                if cancel:
+                    with patch("koma.filedialog.askopenfilename", return_value=str(paths[9])):
+                        dialog.swap_button.invoke()
+                    self.assertEqual(dialog.layers[3].path, paths[9])
+                    self.assertEqual(dialog.layers[3].opacity, edited.opacity)
+                dialog.remove_button.invoke()
+                self.assertEqual(len(dialog.layers), 9)
+                if cancel:
+                    dialog.cancel()
+                else:
+                    dialog.apply()
+                    self.assertEqual(len(studio.project.clips[0].layers), 9)
+                    studio.undo(False)
+                self.assertEqual(studio.project.clips[0].layers, layers)
+
+            # The same hidden and visible files must relink on both duplicated cuts.
+            studio.duplicate()
+            project_file = folder / "test.koma.json"
+            with patch("koma.filedialog.asksaveasfilename", return_value=str(project_file)):
+                self.assertTrue(studio.save())
+            replacements = {p: p.rename(folder / ("moved-" + p.name)) for p in (paths[2], paths[9])}
+
+            def locate(*args, **options):
+                if options["title"] == "プロジェクトを開く":
+                    return str(project_file)
+                return next(str(target) for old, target in replacements.items() if old.name in options["title"])
+
+            with patch("koma.filedialog.askopenfilename", side_effect=locate) as chooser:
+                studio.open()
+            self.assertEqual(chooser.call_count, 3)
+            self.assertEqual(len(studio.project.clips), 2)
+            for clip in studio.project.clips:
+                self.assertEqual([layer.path for layer in clip.layers],
+                                 [replacements.get(path, path) for path in expected_order])
+                self.assertFalse(clip.layers[3].enabled)
 
     def test_timeline_shortcuts_and_project_save(self):
         studio, window = self.studio, self.window

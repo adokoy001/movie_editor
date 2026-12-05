@@ -17,12 +17,12 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from editor import (FPS, RATIOS, Cancelled, EditorError, Project, binary, load_project,
                     new_clip, probe, render, same_file, save_frame, save_project, still_frame)
+from layer_editor import FITS, LayerEditor
 from subtitles import export_srt
 
 
 LAYOUTS = {"single": "主素材のみ", "splitH": "左右に並べる", "splitV": "上下に並べる", "pip": "ワイプ"}
 CORNERS = {"tl": "左上", "tr": "右上", "bl": "左下", "br": "右下"}
-FITS = {"contain": "全体を表示", "cover": "枠いっぱいに表示"}
 CAPTION_SIZES = {"small": "小", "normal": "標準", "large": "大"}
 CHOICES = {"layout": LAYOUTS, "corner": CORNERS, "fit": FITS, "caption_size": CAPTION_SIZES}
 
@@ -47,6 +47,7 @@ class Studio:
         self.closing = False
         self.preview_dir = tempfile.TemporaryDirectory(prefix="koma-preview-", ignore_cleanup_errors=True)
         self.preview_cache = None
+        self.layer_editor = None
         self.preview_number = 0
         self.player = None
         root.geometry("1020x700")
@@ -125,7 +126,8 @@ class Studio:
             return page
 
         def field(page, row, key, label):
-            ttk.Label(page, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            title = ttk.Label(page, text=label)
+            title.grid(row=row, column=0, sticky="w", pady=2)
             if key in CHOICES:
                 widget = ttk.Combobox(page, textvariable=self.values[key], width=13, state="readonly",
                                       values=tuple(CHOICES[key].values()))
@@ -135,6 +137,7 @@ class Studio:
                 widget.bind("<Return>", lambda _e: self.action(self.commit_fields))
             widget.grid(row=row, column=1, sticky="ew", padx=(5, 0))
             self.entries[key] = widget
+            return title, widget
 
         cut = tab("カット")
         for row, (key, label) in enumerate((("start", "開始（秒）"), ("end", "終了（秒）"),
@@ -143,15 +146,25 @@ class Studio:
         composite = tab("合成")
         overlay_tools = ttk.Frame(composite)
         overlay_tools.grid(row=0, column=0, columnspan=2, sticky="w")
-        self.pick_overlay = self.button(overlay_tools, "副素材を選ぶ", self.add_overlay)
-        self.pick_overlay.pack(side="left")
+        self.pick_overlay = self.button(overlay_tools, "副素材…", self.add_overlay)
+        self.pick_overlay.configure(width=0)
+        self.pick_overlay.grid(row=0, column=0)
         self.clear_overlay = self.button(overlay_tools, "外す", self.remove_overlay)
-        self.clear_overlay.pack(side="left", padx=4)
+        self.clear_overlay.configure(width=0)
+        self.clear_overlay.grid(row=0, column=1, padx=3)
+        self.quick_controls = [self.pick_overlay, self.clear_overlay]
+        self.edit_layers = self.button(overlay_tools, "レイヤー編集…", self.manage_layers)
+        self.edit_layers.configure(width=0)
+        self.edit_layers.grid(row=0, column=2)
         ttk.Label(composite, textvariable=self.overlay_name, width=23, anchor="w").grid(
             row=1, column=0, columnspan=2, sticky="ew", pady=(3, 2))
         for row, (key, label) in enumerate((("layout", "画面配置"), ("overlay_in", "副素材の開始（秒）"),
                                            ("corner", "ワイプ位置"), ("fit", "枠への合わせ方")), start=2):
-            field(composite, row, key, label)
+            widgets = field(composite, row, key, label)
+            if key != "fit":
+                self.quick_controls.extend(widgets)
+            else:
+                self.fit_title = widgets[0]
         captions = tab("テロップ")
         for row, (key, label) in enumerate((("caption", "文字"), ("caption_size", "大きさ"),
                                            ("caption_color", "文字色（#RRGGBB）"))):
@@ -224,7 +237,7 @@ class Studio:
         return ttk.Button(parent, text=text, command=lambda: self.action(callback))
 
     def action(self, callback):
-        if self.worker or self.closing:
+        if self.worker or self.closing or self.layer_editor:
             return
         try:
             callback()
@@ -253,7 +266,8 @@ class Studio:
         self.track.delete(*self.track.get_children())
         total = 0
         for i, c in enumerate(p.clips):
-            self.track.insert("", "end", iid=str(i), values=(c.path.name, LAYOUTS[c.layout], display_time(total),
+            layout = f"レイヤー {len(c.layers)}枚" if c.layers else LAYOUTS[c.layout]
+            self.track.insert("", "end", iid=str(i), values=(c.path.name, layout, display_time(total),
                               display_time(c.frames), c.caption))
             total += c.frames
         if self.index >= 0:
@@ -268,8 +282,18 @@ class Studio:
     def fill_fields(self):
         c = self.project.clips[self.index] if self.index >= 0 else None
         self.name.set(c.path.name if c else "クリップを選択してください")
-        self.overlay_name.set(f"副素材（無音）：{c.overlay.name}" if c and c.overlay else "副素材なし")
-        self.pick_overlay.configure(state="normal" if c else "disabled")
+        if c and c.layers:
+            self.overlay_name.set(f"表示中のレイヤー：{sum(layer.enabled for layer in c.layers)} / {len(c.layers)}")
+        else:
+            self.overlay_name.set(f"副素材（無音）：{c.overlay.name}" if c and c.overlay else "副素材なし")
+        for widget in self.quick_controls:
+            if c and c.layers:
+                widget.grid_remove()
+            else:
+                widget.grid()
+        self.fit_title.configure(text="主素材の合わせ方" if c and c.layers else "枠への合わせ方")
+        self.edit_layers.configure(state="normal" if c else "disabled")
+        self.pick_overlay.configure(state="normal" if c and not c.layers else "disabled")
         self.clear_overlay.configure(state="normal" if c and c.overlay else "disabled")
         self.choose_color.configure(state="normal" if c else "disabled")
         for key, entry in self.entries.items():
@@ -329,7 +353,7 @@ class Studio:
             self.fill_fields()
 
     def add_overlay(self):
-        if self.index < 0:
+        if self.index < 0 or self.project.clips[self.index].layers:
             return
         self.commit_fields()
         file = filedialog.askopenfilename(parent=self.root, title="副素材の動画・画像を選択")
@@ -342,9 +366,19 @@ class Studio:
         self.set_selected(updated)
 
     def remove_overlay(self):
-        if self.index >= 0:
+        if self.index >= 0 and not self.project.clips[self.index].layers:
             self.commit_fields()
             self.set_selected(replace(self.project.clips[self.index], overlay=None, overlay_in=0, layout="single"))
+
+    def manage_layers(self):
+        if self.index < 0:
+            return
+        if not self.layer_editor:
+            self.commit_fields()
+            self.layer_editor = LayerEditor(self)
+            self.queue_frame()
+        self.layer_editor.window.lift()
+        return self.layer_editor
 
     def set_selected(self, clip):
         clips = self.project.clips
@@ -439,6 +473,9 @@ class Studio:
             return
         i, offset = self.project.at(self.cursor)
         c, ratio, token = self.project.clips[i], self.project.ratio, self.thumb_id
+        if self.layer_editor:
+            c = self.layer_editor.draft()
+            offset = max(0, min(c.frames - 1, self.cursor - self.offset(self.index)))
         edge = self.preview_edge = self.monitor_edge()
         info = self.info.get(c.path)
         def read():
@@ -583,6 +620,7 @@ class Studio:
         replacements = {}
         paths = [c.path for c in original.clips]
         paths.extend(c.overlay for c in original.clips if c.overlay)
+        paths.extend(layer.path for c in original.clips for layer in c.layers)
         if original.music:
             paths.append(original.music)
         for missing in dict.fromkeys(paths):
@@ -599,11 +637,14 @@ class Studio:
                     visual = new_clip(asset, self.inspect(asset))
                     if visual.still != c.still or (not c.still and visual.end < c.end):
                         raise EditorError("カットと種類・長さが合う素材を選んでください：" + asset.name)
-                if c.overlay in replacements:
-                    asset = replacements[c.overlay]
-                    new_clip(asset, self.inspect(asset))
+                for secondary in (c.overlay, *(layer.path for layer in c.layers)):
+                    if secondary in replacements:
+                        asset = replacements[secondary]
+                        new_clip(asset, self.inspect(asset))
                 clips.append(replace(c, path=replacements.get(c.path, c.path),
-                                     overlay=replacements.get(c.overlay, c.overlay)))
+                                     overlay=replacements.get(c.overlay, c.overlay),
+                                     layers=tuple(replace(layer, path=replacements.get(layer.path, layer.path))
+                                                  for layer in c.layers)))
             music = replacements.get(original.music, original.music)
             if original.music in replacements and self.inspect(music).audio is None:
                 raise EditorError("BGMには音声を含む素材を選んでください。")
@@ -707,9 +748,13 @@ class Studio:
                         img = tk.PhotoImage(data=base64.b64encode(args[1]).decode("ascii"), format="png")
                         self.picture.configure(image=img, text="")
                         self.picture.image = img
+                        if self.layer_editor:
+                            self.layer_editor.show_image(img)
                     else:
                         self.picture.configure(image="", text=args[1])
                         self.picture.image = None
+                        if self.layer_editor:
+                            self.layer_editor.show_image(None, args[1])
                 elif kind == "progress" and not self.closing:
                     self.bar["value"] = 100 * args[0]
                     self.status.set(args[1])
@@ -745,6 +790,9 @@ class Studio:
 
     def close(self):
         if self.closing:
+            return
+        if self.layer_editor:
+            self.layer_editor.window.lift()
             return
         if self.worker and self.stop and not messagebox.askyesno(
                 "処理を中止", "進行中の処理を中止して閉じますか？", parent=self.root):
