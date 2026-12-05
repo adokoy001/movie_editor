@@ -1,0 +1,2496 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#151916"><title>KOMA — 動画編集室</title>
+<style>
+*{
+  box-sizing:border-box
+}
+:root{
+  color-scheme:dark;
+  --bg:#121614;
+  --panel:#1b201d;
+  --surface:#252c27;
+  --line:#374139;
+  --ink:#f1f4eb;
+  --muted:#adb6ad;
+  --lime:#d1ee82;
+  --dark:#182118;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,monospace
+}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:15px/1.5 "Inter","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif
+}
+button,select,input{
+  font:inherit
+}
+button,select{
+  cursor:pointer
+}
+button{
+  border:1px solid var(--line);
+  border-radius:7px;
+  background:var(--surface);
+  color:var(--ink);
+  min-height:38px;
+  padding:7px 12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  font-size:14px;
+  font-weight:600;
+  transition:background .15s,border-color .15s
+}
+button:hover:enabled{
+  background:#344035;
+  border-color:#71806d
+}
+button:disabled{
+  opacity:.36;
+  cursor:default
+}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--lime);
+  outline-offset:3px
+}
+button.primary,.primary{
+  color:var(--dark);
+  background:var(--lime);
+  border-color:var(--lime)
+}
+button.primary:hover:enabled{
+  background:#e2ff9e;
+  border-color:#e2ff9e
+}
+button.flat{
+  background:transparent;
+  border-color:transparent
+}
+.icon{
+  width:19px;
+  height:19px;
+  stroke:currentColor;
+  fill:none;
+  stroke-width:1.7;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  flex:none;
+  vertical-align:middle
+}
+.iBtn{
+  width:38px;
+  padding:6px
+}
+.row{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap
+}
+.grow{
+  flex:1
+}
+.mono,.duration,time,output{
+  font-family:var(--mono);
+  font-variant-numeric:tabular-nums
+}
+.muted{
+  color:var(--muted)
+}
+[hidden]{
+  display:none!important
+}
+h1,h2,h3,p{
+  margin:0
+}
+h2{
+  font-size:15px;
+  letter-spacing:.03em
+}
+h3{
+  font-size:14px
+}
+svg.defs{
+  position:absolute;
+  width:0;
+  height:0;
+  overflow:hidden;
+  pointer-events:none
+}
+.top{
+  display:flex;
+  gap:14px;
+  align-items:center;
+  padding:13px clamp(12px,3vw,46px);
+  border-bottom:1px solid var(--line);
+  min-height:64px;
+  background:#171c19
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0
+}
+.brandMark{
+  width:32px;
+  height:32px;
+  border-radius:7px;
+  background:var(--lime);
+  display:grid;
+  place-items:center
+}
+.brandMark svg{
+  width:24px;
+  height:24px;
+  fill:#1c251d
+}
+.brand h1{
+  font-family:"Arial Black",Arial,sans-serif;
+  font-weight:950;
+  font-size:25px;
+  letter-spacing:-.07em;
+  line-height:1
+}
+.brand small{
+  color:var(--muted);
+  font-size:13px;
+  margin-left:6px;
+  border-left:1px solid var(--line);
+  padding-left:14px;
+  white-space:nowrap
+}
+.topTools{
+  margin-left:auto;
+  display:flex;
+  align-items:center;
+  gap:5px
+}
+.saveState{
+  font-size:12px;
+  color:var(--muted);
+  margin:0 13px;
+  max-width:210px
+}
+.saveState.warn{
+  color:#f8c69a
+}
+.topTools .primary{
+  margin-left:6px
+}
+.wrap{
+  max-width:1700px;
+  margin:auto;
+  padding:18px clamp(12px,2.2vw,36px) 26px
+}
+.workspace{
+  display:grid;
+  grid-template-columns:minmax(174px,.76fr) minmax(300px,2.3fr) minmax(204px,.91fr);
+  gap:12px;
+  align-items:stretch
+}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:12px;
+  min-width:0;
+  overflow:hidden
+}
+.panelHead{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:12px 14px;
+  min-height:49px;
+  border-bottom:1px solid var(--line)
+}
+.panelHead>.icon{
+  color:var(--muted)
+}
+.count{
+  color:var(--muted);
+  font-size:12px;
+  font-family:var(--mono);
+  margin-left:auto
+}
+.paneBody{
+  padding:14px
+}
+.mediaPane,.propsPane{
+  display:flex;
+  flex-direction:column
+}
+.fileAdd{
+  width:100%;
+  padding:10px
+}
+.assets{
+  margin-top:12px;
+  display:grid;
+  gap:8px;
+  max-height:274px;
+  overflow:auto
+}
+.assetRow{
+  width:100%;
+  justify-content:flex-start;
+  text-align:left;
+  min-width:0;
+  gap:8px;
+  padding:6px
+}
+.assetRow img{
+  width:46px;
+  height:34px;
+  object-fit:cover;
+  background:#0c100e;
+  border-radius:4px
+}
+.assetName{
+  min-width:0;
+  flex:1;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-weight:500
+}
+.assetName small{
+  display:block;
+  color:var(--muted);
+  font:11px var(--mono);
+  margin-top:2px
+}
+.assetRow>.icon{
+  width:15px
+}
+.demoBox{
+  margin:12px 14px 14px;
+  margin-top:auto;
+  padding-top:15px
+}
+.sample{
+  width:100%;
+  background:transparent;
+  padding:0;
+  display:flex;
+  align-items:stretch;
+  text-align:left;
+  overflow:hidden;
+  gap:0
+}
+.sample img{
+  width:62px;
+  align-self:stretch;
+  object-fit:cover;
+  min-height:52px
+}
+.sample span{
+  padding:8px;
+  font-size:13px
+}
+.sample small{
+  display:block;
+  font-size:11px;
+  font-weight:400;
+  color:var(--muted)
+}
+.monitor{
+  background:#171c19;
+  display:flex;
+  flex-direction:column
+}
+.monitor .panelHead{
+  border:0
+}
+.pick{
+  background:#262e28;
+  border:1px solid var(--line);
+  border-radius:6px;
+  color:var(--ink);
+  padding:5px 7px;
+  max-width:100%;
+  font-size:13px;
+  min-height:32px
+}
+.stageWrap{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  position:relative;
+  background:#101411;
+  margin:0 12px;
+  min-height:185px;
+  height:clamp(210px,30vw,430px);
+  border:1px solid #323a33;
+  border-radius:7px;
+  overflow:hidden
+}
+.stageWrap.empty{
+  background-color:#151c17;
+  background-image:radial-gradient(#3a4539 .8px,transparent 1px);
+  background-size:13px 13px
+}
+.stageWrap canvas{
+  display:block;
+  max-width:100%;
+  max-height:100%;
+  width:100%;
+  height:100%;
+  object-fit:contain
+}
+.emptyHint{
+  position:absolute;
+  text-align:center;
+  display:grid;
+  justify-items:center;
+  gap:8px;
+  padding:12px
+}
+.emptyHint .filmicon{
+  display:grid;
+  place-items:center;
+  width:54px;
+  height:54px;
+  background:#222c22;
+  border:1px solid #434f3c;
+  border-radius:15px;
+  color:var(--lime);
+  margin-bottom:4px
+}
+.filmicon .icon{
+  width:28px;
+  height:28px
+}
+.emptyHint h3{
+  font-size:16px
+}
+.emptyHint p{
+  font-size:13px;
+  color:var(--muted)
+}
+.emptyHint button{
+  margin-top:5px
+}
+.transport{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:10px 13px
+}
+.transport time{
+  font-size:13px;
+  color:var(--lime)
+}
+.transport .total{
+  font:12px var(--mono);
+  color:var(--muted)
+}
+.play{
+  border-radius:50%;
+  width:39px;
+  height:39px;
+  padding:0
+}
+.transport input{
+  flex:1;
+  min-width:34px
+}
+.field{
+  display:grid;
+  gap:5px;
+  margin-top:12px;
+  font-size:13px;
+  color:var(--muted)
+}
+.fields2{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:9px
+}
+.fields2 .field{
+  min-width:0
+}
+.field input:not([type=range]),.field select{
+  color:var(--ink);
+  width:100%;
+  min-width:0;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:#151a17;
+  min-height:34px;
+  padding:5px 8px
+}
+.field input[type=number]{
+  font-family:var(--mono)
+}
+.field input[type=range]{
+  width:100%
+}
+input[type=range]{
+  accent-color:var(--lime);
+  height:20px;
+  cursor:pointer
+}
+.field label{
+  display:flex;
+  justify-content:space-between
+}
+.propName{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-weight:650
+}
+.propLead{
+  display:grid;
+  place-content:center;
+  text-align:center;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.9;
+  min-height:165px
+}
+.divider{
+  height:1px;
+  background:var(--line);
+  margin:13px 0
+}
+.tools{
+  display:flex;
+  gap:6px;
+  align-items:center;
+  flex-wrap:wrap
+}
+.tools button{
+  padding:5px 8px;
+  font-size:13px;
+  min-height:32px
+}
+.timeline{
+  margin-top:12px
+}
+.timeline .panelHead{
+  flex-wrap:wrap
+}
+.timeline .tools{
+  margin-left:auto
+}
+.trackbox{
+  display:grid;
+  grid-template-columns:82px minmax(0,1fr);
+  padding:10px 14px 14px;
+  align-items:start
+}
+.labels>div{
+  height:56px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  color:var(--muted)
+}
+.labels .labelRuler{
+  height:24px
+}
+.labels .icon{
+  width:15px
+}
+.scrollTrack{
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:thin;
+  scrollbar-color:#526151 #19211b
+}
+.trackBody{
+  position:relative;
+  min-width:100%;
+  --unit:80px
+}
+.ruler{
+  height:24px;
+  display:flex;
+  overflow:hidden;
+  cursor:pointer;
+  color:var(--muted);
+  font:10px var(--mono);
+  user-select:none
+}
+.tick{
+  height:100%;
+  flex:none;
+  text-align:left;
+  border-left:1px solid #415044;
+  padding:1px 4px
+}
+.lane{
+  height:52px;
+  margin-bottom:4px;
+  display:flex;
+  align-items:center;
+  position:relative;
+  border:1px solid #303932;
+  border-radius:5px;
+  background:repeating-linear-gradient(90deg,transparent 0,transparent calc(var(--unit) - 1px),#2b342d calc(var(--unit) - 1px),#2b342d var(--unit)),#171d19;
+  overflow:hidden
+}
+.tile{
+  height:42px;
+  margin:0;
+  padding:4px 6px;
+  border-radius:4px;
+  border:1px solid #587260;
+  background:#324b3b;
+  justify-content:flex-start;
+  flex:none;
+  overflow:hidden;
+  white-space:nowrap;
+  min-width:0;
+  gap:6px
+}
+.tile img{
+  height:32px;
+  width:44px;
+  object-fit:cover;
+  border-radius:3px
+}
+.tile span{
+  font-size:12px;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.tile.selected{
+  border:2px solid var(--lime);
+  background:#3b533e
+}
+.tile:hover:enabled{
+  border-color:#a2bd9c
+}
+.laneHint{
+  font-size:12px;
+  color:var(--muted);
+  margin-left:10px;
+  position:sticky;
+  left:8px
+}
+.bgmTile{
+  border:1px solid #7892a9;
+  background:#314051;
+  height:37px;
+  border-radius:4px;
+  overflow:hidden;
+  white-space:nowrap;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  padding:4px 8px
+}
+.needle{
+  position:absolute;
+  top:0;
+  bottom:2px;
+  left:0;
+  width:2px;
+  background:var(--lime);
+  z-index:2;
+  pointer-events:none
+}
+.needle::before{
+  content:'';
+  position:absolute;
+  left:-4px;
+  top:0;
+  border-top:7px solid var(--lime);
+  border-left:5px solid transparent;
+  border-right:5px solid transparent
+}
+.musicfoot{
+  padding:0 14px 12px;
+  display:flex;
+  gap:8px 15px;
+  align-items:center;
+  flex-wrap:wrap
+}
+.musicfoot button{
+  min-height:31px;
+  font-size:12px
+}
+.musicfoot label{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:13px;
+  color:var(--muted)
+}
+.musicfoot input{
+  width:95px
+}
+.footer{
+  margin:10px 2px;
+  color:var(--muted);
+  font-size:12px;
+  display:flex;
+  align-items:center;
+  gap:6px
+}
+.toast{
+  position:fixed;
+  bottom:20px;
+  left:50%;
+  transform:translateX(-50%);
+  background:#e8efdf;
+  color:#1b271d;
+  padding:9px 15px;
+  border-radius:8px;
+  box-shadow:0 6px 28px #0008;
+  z-index:8;
+  max-width:min(540px,92%);
+  font-size:14px;
+  pointer-events:none
+}
+.dragging{
+  outline:2px dashed var(--lime);
+  outline-offset:-5px
+}
+.mobileTabs{
+  display:none
+}
+.dialog{
+  width:min(420px,calc(100% - 26px));
+  background:var(--panel);
+  color:var(--ink);
+  border:1px solid #545f54;
+  border-radius:12px;
+  padding:20px;
+  box-shadow:0 20px 80px #0009
+}
+.dialog::backdrop{
+  background:#080b09c9
+}
+.dialog h2{
+  font-size:19px
+}
+.dialog .actions{
+  display:flex;
+  gap:8px;
+  justify-content:flex-end;
+  align-items:center;
+  margin-top:18px;
+  flex-wrap:wrap
+}
+.dialog p{
+  margin-top:12px;
+  font-size:13px;
+  color:var(--muted)
+}
+.dialog progress{
+  width:100%;
+  accent-color:var(--lime)
+}
+.download{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  text-decoration:none;
+  font-weight:650;
+  padding:8px 12px;
+  border-radius:7px
+}
+.helpText{
+  font-size:12px;
+  color:var(--muted);
+  margin-top:9px
+}
+.tabIcon{
+  display:flex;
+  align-items:center;
+  gap:6px
+}
+.navStep{
+  min-height:32px;
+  width:32px
+}
+.locked{
+  opacity:.6;
+  pointer-events:none
+}
+@media(min-width:1500px){
+  .assets{
+    max-height:350px
+  }
+}
+@media(max-width:1010px) and (min-width:741px){
+  .workspace{
+    grid-template-columns:minmax(160px,.75fr) minmax(245px,1.75fr) minmax(180px,.85fr);
+    gap:8px
+  }
+  .paneBody{
+    padding:10px
+  }
+  .top{
+    padding-inline:16px
+  }
+  .transport{
+    gap:3px
+  }
+  .sample img{
+    width:44px
+  }
+  .transport .navStep{
+    display:none
+  }
+}
+@media(max-width:740px){
+  .top{
+    min-height:56px;
+    padding:9px 11px;
+    gap:6px
+  }
+  .brand{
+    gap:7px
+  }
+  .brand small,.saveState{
+    display:none
+  }
+  .brand h1{
+    font-size:23px
+  }
+  .brandMark{
+    width:29px;
+    height:29px
+  }
+  .topTools{
+    gap:1px
+  }
+  .topTools .primary{
+    font-size:13px;
+    margin-left:4px
+  }
+  .topTools .iBtn{
+    width:32px
+  }
+  .wrap{
+    padding:9px 8px 20px;
+    display:flex;
+    flex-direction:column
+  }
+  .workspace{
+    display:contents
+  }
+  .monitor{
+    order:0
+  }
+  .timeline{
+    order:1;
+    margin:8px 0
+  }
+  .mobileTabs{
+    order:2;
+    display:flex;
+    gap:5px;
+    margin:1px 0 7px
+  }
+  .mobileTabs button{
+    flex:1;
+    background:transparent
+  }
+  .mobileTabs button[aria-pressed=true]{
+    background:#313d31;
+    border-color:#607359;
+    color:var(--lime)
+  }
+  .mediaPane,.propsPane{
+    order:3
+  }
+  .panel.mobileOff{
+    display:none
+  }
+  .footer{
+    order:4
+  }
+  .stageWrap{
+    height:clamp(165px,47vw,280px);
+    min-height:142px;
+    margin:0 7px
+  }
+  .panelHead{
+    min-height:38px;
+    padding:7px 10px
+  }
+  .panelHead h2{
+    font-size:14px
+  }
+  .transport{
+    padding:6px 8px;
+    gap:4px
+  }
+  .transport .navStep{
+    width:29px
+  }
+  .play{
+    width:34px;
+    height:34px;
+    min-height:34px
+  }
+  .trackbox{
+    grid-template-columns:53px minmax(0,1fr);
+    padding:5px 7px 4px
+  }
+  .labels>div{
+    font-size:11px;
+    height:44px;
+    gap:3px
+  }
+  .lane{
+    height:40px
+  }
+  .tile{
+    height:34px
+  }
+  .tile img{
+    width:30px;
+    height:23px
+  }
+  .bgmTile{
+    height:28px
+  }
+  .timeline .tools{
+    gap:3px
+  }
+  .tools button{
+    padding:4px 6px
+  }
+  .timeline .tools .btnWord{
+    display:none
+  }
+  .musicfoot{
+    padding:3px 8px 8px
+  }
+  .assets{
+    grid-template-columns:repeat(auto-fit,minmax(135px,1fr));
+    max-height:170px
+  }
+  .demoBox{
+    margin:0 14px 12px;
+    padding-top:4px
+  }
+  .sample{
+    width:auto;
+    padding-right:6px
+  }
+  .sample img{
+    min-height:42px
+  }
+  .sample span{
+    padding:4px 7px
+  }
+  .propLead{
+    min-height:55px
+  }
+  .propsPane .field{
+    margin-top:7px
+  }
+  .emptyHint{
+    gap:4px
+  }
+  .emptyHint .filmicon{
+    width:39px;
+    height:39px;
+    border-radius:9px
+  }
+  .filmicon .icon{
+    width:22px;
+    height:22px
+  }
+  .emptyHint button{
+    min-height:33px
+  }
+  .sample small{
+    display:inline;
+    margin-left:7px
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  *{
+    transition:none!important
+  }
+}
+</style>
+</head><body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs id="icons"></defs></svg>
+<header class="top">
+<div class="brand">
+<div class="brandMark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 6h6v20H4zM12 16 21 6h8L18 17l11 9h-9l-8-7z"/></svg></div>
+<h1>KOMA</h1>
+<small>動画編集室</small></div>
+<div class="topTools"><span class="saveState" id="saveState" role="status">ローカル編集</span>
+<button class="flat iBtn" id="fresh" aria-label="新規プロジェクト" title="新規プロジェクト" data-icon="newProject"></button>
+<button class="flat iBtn" id="undo" title="元に戻す (Ctrl / ⌘ + Z)" aria-label="元に戻す" data-icon="undo"></button>
+<button class="flat iBtn" id="redo" aria-label="やり直す" title="やり直す" data-icon="redo"></button>
+<button class="primary" id="openExport" data-icon="export">書き出し</button></div></header>
+<main class="wrap">
+<div class="workspace">
+<section class="panel mediaPane" id="mediaPane">
+<div class="panelHead"><i data-i="stack"></i>
+<h2>素材</h2><span class="count" id="assetCount">0</span></div>
+<div class="paneBody">
+<button class="fileAdd" id="addFiles" data-icon="plus">動画・画像を追加</button>
+<div class="assets" id="assets"></div></div>
+<div class="demoBox">
+<button id="demo" class="sample"><img id="sampleImg" alt=""><span>サンプルで試す<small>3カット · 9秒</small></span></button></div></section>
+<section class="panel monitor">
+<div class="panelHead"><i data-i="monitor"></i>
+<h2>プレビュー</h2>
+<div class="grow"></div>
+<select class="pick" id="ratio" aria-label="画面比率">
+<option value="16:9">16:9 横長</option>
+<option value="9:16">9:16 縦長</option>
+<option value="1:1">1:1 正方形</option></select></div>
+<div class="stageWrap empty" id="stage">
+<canvas id="screen" width="960" height="540" aria-label="編集プレビュー"></canvas>
+<div id="emptyHint" class="emptyHint">
+<div class="filmicon"><i data-i="film"></i></div>
+<h3>最初のクリップを追加</h3>
+<p>動画や画像をここにドロップできます</p>
+<button id="firstAdd" class="primary" data-icon="plus">ファイルを選ぶ</button></div></div>
+<div class="transport">
+<button id="play" class="primary play" aria-label="再生" data-icon="play"></button>
+<button id="back" class="flat iBtn navStep" title="1フレーム戻る" aria-label="1フレーム戻る" data-icon="prev"></button>
+<button id="next" class="flat iBtn navStep" title="1フレーム進む" aria-label="1フレーム進む" data-icon="next"></button>
+<time id="clock">00:00.0</time>
+<input type="range" id="seek" aria-label="再生位置" min="0" max="1" step="0.001" value="0"><span id="total" class="total">00:00.0</span></div></section>
+<section class="panel propsPane mobileOff" id="propsPane">
+<div class="panelHead"><i data-i="sliders"></i>
+<h2>クリップ設定</h2></div>
+<div class="paneBody">
+<div id="noProps" class="propLead">タイムラインでクリップを選択</div>
+<div id="props" hidden>
+<p id="propName" class="propName"></p>
+<div id="videoTrim" class="fields2">
+<label class="field">開始（秒）<input type="number" id="clipIn" min="0" step="0.01"></label>
+<label class="field">終了（秒）<input type="number" id="clipOut" min="0.03" step="0.01"></label></div>
+<label class="field" id="stillLength">表示時間（秒）<input type="number" id="length" step="0.1" min="0.04" max="3600"></label>
+<div class="field" id="volumeField">
+<label for="volume">元の音量<output id="vOut"></output></label>
+<input type="range" id="volume" min="0" max="100"></div>
+<div class="divider"></div>
+<label class="field">テロップ<input id="title" type="text" maxlength="80" placeholder="表示する文字を入力"></label>
+<label class="field">文字の位置<select id="titlePos">
+<option value="bottom">下</option>
+<option value="center">中央</option>
+<option value="top">上</option></select></label>
+<div class="divider"></div>
+<div class="tools">
+<button id="left" data-icon="left">前へ</button>
+<button id="right" data-icon="right">後へ</button></div></div></div></section>
+</div>
+<section class="panel timeline">
+<div class="panelHead"><i data-i="timeline"></i>
+<h2>タイムライン</h2><span class="count" id="clipCount" style="margin-left:0">0 カット</span>
+<div class="tools">
+<button id="split" title="再生位置で分割 (S)" data-icon="cut">分割</button>
+<button id="remove" aria-label="選択クリップを削除" title="削除" data-icon="trash"><span class="btnWord">削除</span></button></div></div>
+<div class="trackbox">
+<div class="labels">
+<div class="labelRuler"></div>
+<div><i data-i="film"></i>映像</div>
+<div><i data-i="music"></i>BGM</div></div>
+<div class="scrollTrack" id="scroller">
+<div class="trackBody" id="trackBody">
+<div class="ruler" id="ruler" title="クリックして移動"></div>
+<div class="lane" id="clips"></div>
+<div class="lane" id="musicLane"></div>
+<div class="needle" id="needle"></div></div></div></div>
+<div class="musicfoot">
+<button id="addMusic" data-icon="music">BGMを追加</button>
+<label id="bgLevel" hidden>BGM音量<input id="bgVolume" type="range" min="0" max="100" aria-label="BGM音量">
+<output id="bOut"></output></label>
+<button id="removeMusic" hidden>BGMを外す</button></div></section>
+<div class="mobileTabs">
+<button id="mediaTab" aria-pressed="true" data-icon="stack">素材</button>
+<button id="propsTab" aria-pressed="false" data-icon="sliders">クリップ設定</button></div>
+<div id="foot" class="footer"><i data-i="device"></i><span>素材はこの端末内で処理されます</span></div></main>
+<input type="file" id="visualFile" accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.mkv" multiple hidden>
+<input type="file" id="musicFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
+<dialog id="exportDialog" class="dialog">
+<h2>動画を書き出す</h2>
+<div id="exportOptions">
+<label class="field">ファイル名<input id="fileName" value="koma-movie" maxlength="75"></label>
+<label class="field">形式<select id="format"></select></label>
+<label class="field">解像度<select id="quality">
+<option value="720">720p</option>
+<option value="1080">1080p</option>
+<option value="480">480p</option></select></label>
+<p id="exportInfo"></p></div>
+<div id="progressPart" hidden>
+<p id="exportText" role="status"></p><progress id="progress" value="0" max="1"></progress></div>
+<div class="actions">
+<button id="closeExport">閉じる</button>
+<button id="startExport" class="primary">書き出す</button>
+<a hidden id="download" class="primary download">動画を保存</a></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $ = (id)=>document.getElementById(id);
+const paths = {
+    newProject: '<path d="M6 3h8l4 4v5M6 3v18h6M14 3v5h5m-2 7v6m-3-3h6"/>',
+    stack: '<rect x="4" y="6" width="15" height="13" rx="2"/><path d="M7 3h12a3 3 0 0 1 3 3v10M7 15l3-3 3 2 2-3 2 3"/>',
+    monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+    sliders: '<path d="M4 6h7m5 0h4M4 12h2m5 0h9M4 18h9m5 0h2"/><circle cx="13" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="18" r="2"/>',
+    film: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14m10-14v14M3 9h4m-4 5h4m10-5h4m-4 5h4"/>',
+    timeline: '<rect x="3" y="5" width="12" height="5" rx="1"/><rect x="8" y="14" width="13" height="5" rx="1"/><path d="M3 16h2m13-9h3"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    undo: '<path d="m8 6-5 5 5 5m-5-5h11a6 6 0 0 1 6 6"/>',
+    redo: '<path d="m16 6 5 5-5 5m5-5H10a6 6 0 0 0-6 6"/>',
+    export: '<path d="M12 15V3m-4 4 4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>',
+    play: '<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
+    pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+    prev: '<path d="M5 5v14m13-14L8 12l10 7z"/>',
+    next: '<path d="M19 5v14M6 5l10 7-10 7z"/>',
+    cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3"/>',
+    trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
+    music: '<path d="M9 17V6l11-2v11M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/>',
+    device: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M2 20h20"/>',
+    left: '<path d="m14 5-7 7 7 7"/>',
+    right: '<path d="m10 5 7 7-7 7"/>'
+};
+$('icons').innerHTML = Object.entries(paths).map(([k, v])=>'<symbol id="i-' + k + '" viewBox="0 0 24 24">' + v + '</symbol>').join('');
+function icon(k) {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    e.setAttribute('class', 'icon');
+    e.setAttribute('aria-hidden', 'true');
+    e.innerHTML = '<use href="#i-' + k + '"/>';
+    return e;
+}
+document.querySelectorAll('[data-i]').forEach((e)=>e.replaceWith(icon(e.dataset.i)));
+document.querySelectorAll('[data-icon]').forEach((e)=>e.prepend(icon(e.dataset.icon)));
+function notify(message) {
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    clearTimeout(notify.timer);
+    notify.timer = setTimeout(()=>$('toast').hidden = true, 3600);
+}
+const limit = (n, a, b)=>Math.max(a, Math.min(b, n)), ceil2 = (n)=>Math.round(n * 1000) / 1000;
+const uid = ()=>globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
+function fmt(t) {
+    const ds = Math.floor(Math.max(0, t) * 10 + .00001);
+    return String(Math.floor(ds / 600)).padStart(2, '0') + ':' + String(Math.floor(ds / 10) % 60).padStart(2, '0') + '.' + ds % 10;
+}
+const names = [
+    '潮のかたち',
+    '丘のむこう',
+    '街の余白'
+];
+function landscape(g, w, h, scene, t) {
+    const u = scene === 0 ? [
+        '#efd8ad',
+        '#e89261',
+        '#fff0b0',
+        '#456e74',
+        '#244e5c',
+        '#173743'
+    ] : scene === 1 ? [
+        '#c7dfd0',
+        '#8cb5a4',
+        '#fff1bb',
+        '#72947c',
+        '#3c6b58',
+        '#254f43'
+    ] : [
+        '#dcd9ed',
+        '#adadcf',
+        '#ffe1bb',
+        '#857e9c',
+        '#584f72',
+        '#38374e'
+    ];
+    g.save();
+    g.scale(w / 480, h / 270);
+    const bg = g.createLinearGradient(0, 0, 0, 240);
+    bg.addColorStop(0, u[0]);
+    bg.addColorStop(1, u[1]);
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 480, 270);
+    g.fillStyle = u[2];
+    g.beginPath();
+    g.arc(310 + scene * 11 + Math.sin(t * .35) * 6, 87 + scene * 4, 47, 0, Math.PI * 2);
+    g.fill();
+    if (scene === 2) {
+        for(let j = 0; j < 3; j++){
+            g.fillStyle = u[j + 3];
+            for(let k = -1; k < 20; k++){
+                let x = k * (34 + j * 15) - j * 25 + Math.sin(t * .3) * j * 2, y = 120 + j * 36 + Math.sin(k * 23 + j) * 25;
+                g.fillRect(x, y, 32 + j * 15, 270 - y);
+                g.fillStyle = u[j + 3];
+            }
+        }
+    } else {
+        for(let j = 0; j < 3; j++){
+            g.beginPath();
+            g.moveTo(-4, 272);
+            for(let x = -4; x <= 484; x += 4){
+                const phase = t * (.22 + j * .07);
+                let y = scene === 0 ? 159 + j * 34 + 9 * Math.sin(x / 58 + j + phase) + 5 * Math.cos(x / 29 - j + phase) : 133 + j * 41 + 25 * Math.sin(x / (72 + j * 7) + j * .72 + phase * .4) + 8 * Math.cos(x / 44 + j);
+                g.lineTo(x, y);
+            }
+            g.lineTo(484, 272);
+            g.closePath();
+            g.fillStyle = u[j + 3];
+            g.fill();
+        }
+    }
+    if (scene === 0) {
+        for(let i = 0; i < 24; i++){
+            let x = (i * 83 + Math.sin(t * .6 + i) * 7) % 485, y = 188 + i * 19 % 78;
+            g.fillStyle = 'rgba(232,229,188,.35)';
+            g.fillRect(x, y, 5 + i % 13, 1);
+        }
+    }
+    g.restore();
+}
+const sampleThumb = document.createElement('canvas');
+sampleThumb.width = 144;
+sampleThumb.height = 81;
+function sampleImage(i) {
+    landscape(sampleThumb.getContext('2d'), 144, 81, i, 0);
+    return sampleThumb.toDataURL('image/jpeg', .8);
+}
+$('sampleImg').src = sampleImage(0);
+const assets = new Map(), undoStack = [], redoStack = [];
+let p = {
+    media: [],
+    clips: [],
+    music: null,
+    bgVolume: 35,
+    ratio: '16:9'
+}, sel = null, pos = 0, run = null, job = null, busy = false, db = null, booted = false, dbWritable = true;
+let previewEpoch = 0, preparedPreview = null, scalePx = 60, spanSecs = 10;
+const clip = ()=>p.clips.find((c)=>c.id === sel), dur = (c)=>Math.max(.001, c.out - c.in);
+const duration = ()=>p.clips.reduce((sum, c)=>sum + dur(c), 0);
+function startOf(id) {
+    let n = 0;
+    for (const c of p.clips){
+        if (c.id === id) break;
+        n += dur(c);
+    }
+    return n;
+}
+function locate(t) {
+    let at = 0;
+    for (const [i, c] of p.clips.entries()){
+        const end = at + dur(c);
+        if (t < end - 1e-7 || i === p.clips.length - 1) return {
+            c,
+            at,
+            local: limit(t - at, 0, dur(c))
+        };
+        at = end;
+    }
+    return null;
+}
+function makeClip(a) {
+    return {
+        id: uid(),
+        asset: a.id,
+        in: 0,
+        out: a.type === 'image' ? 3 : a.duration,
+        volume: 100,
+        title: '',
+        titlePos: 'bottom'
+    };
+}
+function makeEl(tag, cls, txt) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+}
+const clone = (v)=>JSON.parse(JSON.stringify(v));
+function snapshot() {
+    return {
+        p: clone(p),
+        sel,
+        pos
+    };
+}
+function edit(fn) {
+    if (job || busy || !booted) return;
+    stopRun();
+    undoStack.push(snapshot());
+    if (undoStack.length > 45) undoStack.shift();
+    redoStack.length = 0;
+    fn();
+    finishEdit();
+}
+function finishEdit() {
+    pos = limit(pos, 0, duration());
+    if (!clip()) sel = p.clips[0]?.id ?? null;
+    render();
+    saveProject();
+}
+function historyStep(from, to) {
+    if (!from.length || job || busy) return;
+    stopRun();
+    to.push(snapshot());
+    const h = from.pop();
+    p = h.p;
+    sel = h.sel;
+    pos = h.pos;
+    finishEdit();
+}
+function storeStatus(text, warn = false) {
+    $('saveState').textContent = text;
+    $('saveState').classList.toggle('warn', warn);
+    $('foot').lastElementChild.textContent = warn ? text : '素材はこの端末内で処理されます';
+}
+function requestVal(r) {
+    return new Promise((res, rej)=>{
+        r.onsuccess = ()=>res(r.result);
+        r.onerror = ()=>rej(r.error);
+    });
+}
+function done(tx) {
+    return new Promise((res, rej)=>{
+        tx.oncomplete = res;
+        tx.onerror = tx.onabort = ()=>rej(tx.error || Error('保存中断'));
+    });
+}
+function onSaveFail() {
+    dbWritable = false;
+    storeStatus('自動保存できません。このタブ内で編集できます', true);
+}
+function saveProject(newAssets = []) {
+    if (!db || !dbWritable) return;
+    try {
+        const tx = db.transaction([
+            'projects',
+            'media'
+        ], 'readwrite');
+        for (const a of newAssets){
+            const rec = {
+                id: a.id,
+                type: a.type,
+                name: a.name,
+                duration: a.duration,
+                scene: a.scene,
+                thumb: a.thumb,
+                blob: a.blob
+            };
+            tx.objectStore('media').put(rec);
+        }
+        tx.objectStore('projects').put(clone(p), 'current');
+        done(tx).then(()=>{
+            if (dbWritable) storeStatus('この端末に自動保存済み');
+        }).catch(onSaveFail);
+    } catch  {
+        onSaveFail();
+    }
+}
+function activateAsset(record) {
+    const a = {
+        ...record
+    };
+    if (a.blob) a.url = URL.createObjectURL(a.blob);
+    assets.set(a.id, a);
+    return a;
+}
+async function boot() {
+    try {
+        const open = indexedDB.open('koma-editor-v1', 1);
+        open.onupgradeneeded = ()=>{
+            open.result.createObjectStore('projects');
+            open.result.createObjectStore('media', {
+                keyPath: 'id'
+            });
+        };
+        db = await requestVal(open);
+        const tx = db.transaction([
+            'projects',
+            'media'
+        ]);
+        const old = await requestVal(tx.objectStore('projects').get('current'));
+        if (old) {
+            let ids = [
+                ...new Set([
+                    ...old.media,
+                    ...old.clips.map((c)=>c.asset),
+                    ...old.music ? [
+                        old.music
+                    ] : []
+                ])
+            ];
+            const read = db.transaction('media');
+            const records = await Promise.all(ids.map((id)=>requestVal(read.objectStore('media').get(id))));
+            records.filter(Boolean).forEach(activateAsset);
+            p = old;
+            p.clips = p.clips.filter((c)=>assets.has(c.asset));
+            p.media = p.media.filter((id)=>assets.has(id));
+            if (!assets.has(p.music)) p.music = null;
+            sel = p.clips[0]?.id;
+            storeStatus('前回の編集を復元しました');
+        }
+        const gc = db.transaction('media', 'readwrite');
+        const keys = gc.objectStore('media').openKeyCursor();
+        keys.onsuccess = ()=>{
+            const cur = keys.result;
+            if (cur) {
+                if (!assets.has(cur.key)) gc.objectStore('media').delete(cur.key);
+                cur.continue();
+            }
+        };
+    } catch  {
+        onSaveFail();
+    }
+    booted = true;
+    render();
+}
+function eventReady(el, type, init, ms = 10000) {
+    return new Promise((resolve, reject)=>{
+        let timer;
+        function finish(err) {
+            clearTimeout(timer);
+            el.removeEventListener(type, yes);
+            el.removeEventListener('error', no);
+            err ? reject(err) : resolve();
+        }
+        const yes = ()=>finish(), no = ()=>finish(Error('この形式を読み込めません'));
+        el.addEventListener(type, yes, {
+            once: true
+        });
+        el.addEventListener('error', no, {
+            once: true
+        });
+        timer = setTimeout(()=>finish(Error('読み込みがタイムアウトしました')), ms);
+        try {
+            init();
+        } catch (e) {
+            finish(e);
+        }
+    });
+}
+function videoTag() {
+    const v = document.createElement('video');
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.muted = true;
+    return v;
+}
+function clearTag(el) {
+    if (!el) return;
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+}
+async function seekMedia(el, t) {
+    if (Math.abs(el.currentTime - t) < .004 && !el.seeking && el.readyState >= 2) return;
+    await eventReady(el, 'seeked', ()=>{
+        el.currentTime = t;
+    });
+}
+function thumbFrom(el, w, h) {
+    const cv = document.createElement('canvas');
+    cv.width = 144;
+    cv.height = 81;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#111513';
+    g.fillRect(0, 0, 144, 81);
+    const s = Math.min(144 / w, 81 / h);
+    g.drawImage(el, (144 - w * s) / 2, (81 - h * s) / 2, w * s, h * s);
+    return cv.toDataURL('image/jpeg', .74);
+}
+async function loadImage(a) {
+    if (!a.image) {
+        const img = new Image();
+        a.image = eventReady(img, 'load', ()=>img.src = a.url).then(()=>img).catch((e)=>{
+            a.image = null;
+            throw e;
+        });
+    }
+    return a.image;
+}
+async function inspectFile(file, music) {
+    const a = {
+        id: uid(),
+        blob: file,
+        name: file.name,
+        type: music ? 'audio' : file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name) ? 'image' : 'video',
+        url: URL.createObjectURL(file)
+    };
+    try {
+        if (a.type === 'image') {
+            const img = await loadImage(a);
+            a.thumb = thumbFrom(img, img.naturalWidth, img.naturalHeight);
+            a.duration = 3;
+        } else {
+            const el = a.type === 'video' ? videoTag() : document.createElement('audio');
+            el.preload = 'auto';
+            try {
+                await eventReady(el, 'loadeddata', ()=>{
+                    el.src = a.url;
+                    el.load();
+                });
+                if (!Number.isFinite(el.duration)) {
+                    await seekMedia(el, 1e9);
+                    await seekMedia(el, 0);
+                }
+                if (!Number.isFinite(el.duration) || el.duration < .04) throw Error('長さを取得できません');
+                a.duration = el.duration;
+                if (a.type === 'video') {
+                    if (!el.videoWidth) throw Error('映像を読み込めません');
+                    await seekMedia(el, Math.min(.08, a.duration / 3));
+                    a.thumb = thumbFrom(el, el.videoWidth, el.videoHeight);
+                }
+            } finally{
+                clearTag(el);
+            }
+        }
+        return a;
+    } catch (e) {
+        URL.revokeObjectURL(a.url);
+        throw e;
+    }
+}
+async function importFiles(files, music = false) {
+    if (!files.length || busy || job || !booted) return;
+    stopRun();
+    busy = true;
+    refreshControls();
+    let added = [], fails = [];
+    const old = snapshot();
+    try {
+        for (const file of files){
+            try {
+                let a = await inspectFile(file, music);
+                assets.set(a.id, a);
+                added.push(a);
+            } catch (e) {
+                fails.push(file.name + '：' + e.message);
+            }
+        }
+        if (added.length) {
+            undoStack.push(old);
+            if (undoStack.length > 45) undoStack.shift();
+            redoStack.length = 0;
+            if (music) {
+                p.music = added[0].id;
+            } else {
+                p.media.push(...added.map((a)=>a.id));
+                const cuts = added.map(makeClip);
+                const offset = duration();
+                p.clips.push(...cuts);
+                sel = cuts[0].id;
+                pos = offset;
+            }
+            saveProject(added);
+        }
+    } finally{
+        busy = false;
+        render();
+        if (fails.length) notify(fails.join(' / '));
+        else if (added.length) notify(music ? 'BGMを追加しました' : added.length + ' 件をタイムラインに追加しました');
+    }
+}
+const canvas = $('screen'), ctx = canvas.getContext('2d', {
+    alpha: false
+});
+function setResolution(short) {
+    const [x, y] = p.ratio.split(':').map(Number);
+    canvas.width = Math.round(short * x / Math.min(x, y) / 2) * 2;
+    canvas.height = Math.round(short * y / Math.min(x, y) / 2) * 2;
+}
+function paintCaption(g, w, h, c) {
+    if (!c.title.trim()) return;
+    g.save();
+    const size = Math.round(Math.min(w, h) * .063);
+    g.font = '650 ' + size + 'px system-ui,"Noto Sans JP",sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const rows = [];
+    let line = '';
+    for (const ch of c.title){
+        if (line && g.measureText(line + ch).width > w * .87) {
+            rows.push(line);
+            line = '';
+        }
+        line += ch;
+    }
+    if (line) rows.push(line);
+    const lh = size * 1.42, bh = rows.length * lh + size * .26;
+    const top = c.titlePos === 'top' ? h * .065 : c.titlePos === 'center' ? (h - bh) / 2 : h * .935 - bh;
+    const bw = Math.min(w * .96, Math.max(...rows.map((s)=>g.measureText(s).width)) + size * .9);
+    g.fillStyle = 'rgba(10,15,13,.73)';
+    g.fillRect((w - bw) / 2, top, bw, bh);
+    g.fillStyle = '#ffffff';
+    rows.forEach((s, i)=>g.fillText(s, w / 2, top + size * .13 + (i + .5) * lh));
+    g.restore();
+}
+function draw(c, source, local) {
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#080b09';
+    ctx.fillRect(0, 0, w, h);
+    if (!c) return;
+    const a = assets.get(c.asset);
+    if (a.type === 'demo') {
+        const k = Math.min(w / 480, h / 270);
+        ctx.save();
+        ctx.translate((w - 480 * k) / 2, (h - 270 * k) / 2);
+        landscape(ctx, 480 * k, 270 * k, a.scene, c.in + local);
+        ctx.restore();
+    } else if (source) {
+        const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
+        if (sw && sh) {
+            const s = Math.min(w / sw, h / sh);
+            ctx.drawImage(source, (w - sw * s) / 2, (h - sh * s) / 2, sw * s, sh * s);
+        }
+    }
+    const editingText = !run && !job && c.id === sel && document.activeElement === $('title');
+    paintCaption(ctx, w, h, editingText ? {
+        ...c,
+        title: $('title').value
+    } : c);
+}
+async function preview() {
+    if (run || job) return;
+    const id = ++previewEpoch, part = locate(pos);
+    if (!part) {
+        if (preparedPreview) {
+            clearTag(preparedPreview.el);
+            preparedPreview = null;
+        }
+        draw(null);
+        return;
+    }
+    const { c, local } = part, a = assets.get(c.asset);
+    try {
+        let source = null;
+        if (preparedPreview && preparedPreview.id !== a.id) {
+            clearTag(preparedPreview.el);
+            preparedPreview = null;
+        }
+        if (a.type === 'image') source = await loadImage(a);
+        if (a.type === 'video') {
+            if (!preparedPreview) {
+                const el = videoTag();
+                preparedPreview = {
+                    el,
+                    id: a.id,
+                    ready: eventReady(el, 'loadeddata', ()=>{
+                        el.src = a.url;
+                        el.load();
+                    })
+                };
+            }
+            const rec = preparedPreview;
+            await rec.ready;
+            if (id !== previewEpoch) return;
+            await seekMedia(rec.el, Math.min(c.in + local, Math.max(0, a.duration - .002)));
+            source = rec.el;
+        }
+        if (id === previewEpoch && !run && !job) draw(c, source, local);
+    } catch (e) {
+        if (id === previewEpoch && !run && !job) {
+            draw(c, null, local);
+            notify(e.message);
+        }
+    }
+}
+let audioCtx = null, master = null, listen = null;
+function setupSound() {
+    if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) throw Error('このブラウザは音声処理に対応していません');
+        audioCtx = new AC();
+        master = audioCtx.createGain();
+        listen = audioCtx.createGain();
+        master.connect(listen);
+        listen.connect(audioCtx.destination);
+    }
+    return audioCtx.resume();
+}
+function linkSound(el, level) {
+    el.muted = false;
+    const input = audioCtx.createMediaElementSource(el), gain = audioCtx.createGain();
+    gain.gain.value = level;
+    input.connect(gain);
+    gain.connect(master);
+    return ()=>{
+        input.disconnect();
+        gain.disconnect();
+    };
+}
+function disposeSlot(slot) {
+    if (!slot || slot.closed) return;
+    slot.closed = true;
+    if (slot.el) {
+        clearTag(slot.el);
+        slot.unlink?.();
+    }
+}
+function prepareSlot(r, c, offset) {
+    const a = assets.get(c.asset), slot = {
+        c,
+        el: null,
+        source: null,
+        closed: false
+    };
+    slot.ready = (async ()=>{
+        if (a.type === 'image') slot.source = await loadImage(a);
+        if (a.type === 'video') {
+            const el = slot.el = videoTag();
+            await eventReady(el, 'loadeddata', ()=>{
+                el.src = a.url;
+                el.load();
+            });
+            if (run !== r || slot.closed) return;
+            await seekMedia(el, Math.min(c.in + offset, a.duration - .001));
+            if (run !== r || slot.closed) return;
+            slot.source = el;
+            slot.unlink = linkSound(el, c.volume / 100);
+        }
+    })().then(()=>null, (e)=>e);
+    return slot;
+}
+function releaseRun(r) {
+    cancelAnimationFrame(r.frame);
+    clearTimeout(r.timer);
+    disposeSlot(r.slot);
+    disposeSlot(r.upcoming);
+    if (r.bgm) {
+        clearTag(r.bgm);
+        r.unBgm?.();
+    }
+    if (run === r) run = null;
+    refreshControls();
+}
+function stopRun() {
+    if (run && !run.exporting) {
+        releaseRun(run);
+        preview();
+    }
+}
+function stopFailure(r, e) {
+    if (run !== r) return;
+    releaseRun(r);
+    if (r.exporting) failExport(e.message);
+    else {
+        notify(e.message || '再生できませんでした');
+        preview();
+    }
+}
+async function prepareBgm(r) {
+    const a = assets.get(p.music);
+    if (!a || pos >= a.duration) return;
+    const el = document.createElement('audio');
+    r.bgm = el;
+    el.preload = 'auto';
+    await eventReady(el, 'loadeddata', ()=>{
+        el.src = a.url;
+        el.load();
+    });
+    if (run !== r) return;
+    await seekMedia(el, pos);
+    if (run !== r) return;
+    r.unBgm = linkSound(el, p.bgVolume / 100);
+}
+async function beginRun(exporting = false) {
+    if (run || !p.clips.length) return;
+    if (pos >= duration() - .001 || exporting) pos = 0;
+    ++previewEpoch;
+    const r = {
+        exporting,
+        frame: 0,
+        slot: null,
+        upcoming: null,
+        bgm: null
+    };
+    run = r;
+    refreshControls();
+    try {
+        await setupSound();
+        if (run !== r) return;
+        listen.gain.value = exporting ? 0 : 1;
+        const { c, local } = locate(pos);
+        r.slot = prepareSlot(r, c, local);
+        await prepareBgm(r);
+        if (run !== r) return;
+        if (exporting) await recordTimeline(r);
+        else await playSlot(r, p.clips.indexOf(c), local);
+    } catch (e) {
+        stopFailure(r, e);
+    }
+}
+async function recordTimeline(r) {
+    let index = 0, clipStart = 0, slot = r.slot;
+    const captureTrack = job.videoStream.getVideoTracks()[0];
+    const firstError = await slot.ready;
+    if (run !== r) return;
+    if (firstError) throw firstError;
+    function warmNext() {
+        r.upcoming = index + 1 < p.clips.length ? prepareSlot(r, p.clips[index + 1], 0) : null;
+    }
+    warmNext();
+    draw(slot.c, slot.source, 0);
+    const plays = [];
+    if (slot.el) plays.push(slot.el.play());
+    if (r.bgm) plays.push(r.bgm.play());
+    await Promise.all(plays);
+    if (run !== r) return;
+    const rec = job.rec;
+    rec.start(200);
+    const origin = performance.now(), end = duration();
+    async function frame() {
+        if (run !== r) return;
+        const t = Math.min(end, (performance.now() - origin) / 1000);
+        if (t >= end) {
+            pos = end;
+            updateTime();
+            releaseRun(r);
+            rec.stop();
+            return;
+        }
+        while(index + 1 < p.clips.length && t >= clipStart + dur(slot.c)){
+            clipStart += dur(slot.c);
+            const previous = slot;
+            previous.el?.pause();
+            slot = r.slot = r.upcoming;
+            r.upcoming = null;
+            index++;
+            const err = await slot.ready;
+            if (run !== r) {
+                disposeSlot(previous);
+                return;
+            }
+            if (err) {
+                disposeSlot(previous);
+                throw err;
+            }
+            draw(slot.c, slot.source, 0);
+            captureTrack.requestFrame?.();
+            setTimeout(()=>disposeSlot(previous), 0);
+            warmNext();
+            if (slot.el) {
+                const expected = slot.c.in + Math.max(0, (performance.now() - origin) / 1000 - clipStart);
+                if (expected > slot.c.in + .12) await seekMedia(slot.el, Math.min(expected, slot.c.out - .001));
+                if (run !== r) return;
+                slot.el.play().catch((e)=>stopFailure(r, e));
+            }
+        }
+        pos = t;
+        draw(slot.c, slot.source, Math.max(0, t - clipStart));
+        updateTime();
+        const elapsed = performance.now() - origin;
+        const nextFrame = (Math.floor(elapsed * 30 / 1000) + 1) * 1000 / 30;
+        r.timer = setTimeout(step, Math.max(1, Math.min(nextFrame, end * 1000) - elapsed));
+    }
+    function step() {
+        frame().catch((e)=>stopFailure(r, e));
+    }
+    step();
+}
+async function playSlot(r, index, offset) {
+    const slot = r.slot, c = slot.c, base = startOf(c.id), end = dur(c);
+    const err = await slot.ready;
+    if (run !== r) return;
+    if (err) throw err;
+    if (index + 1 < p.clips.length) r.upcoming = prepareSlot(r, p.clips[index + 1], 0);
+    draw(c, slot.source, offset);
+    const plays = [];
+    if (slot.el) plays.push(slot.el.play());
+    if (r.bgm && base + offset < (assets.get(p.music)?.duration || 0) - .01) {
+        if (Math.abs(r.bgm.currentTime - (base + offset)) > .085) await seekMedia(r.bgm, base + offset);
+        if (run !== r) return;
+        plays.push(r.bgm.play());
+    }
+    await Promise.all(plays);
+    if (run !== r) return;
+    const began = performance.now(), mediaBase = c.in;
+    const tick = ()=>{
+        if (run !== r) return;
+        let local = slot.el ? Math.max(offset, slot.el.currentTime - mediaBase) : offset + (performance.now() - began) / 1000;
+        if (slot.el?.ended) local = end;
+        local = limit(local, offset, end);
+        pos = base + local;
+        draw(c, slot.source, local);
+        updateTime();
+        if (local >= end - .001) {
+            slot.el?.pause();
+            if (index === p.clips.length - 1) {
+                pos = duration();
+                updateTime();
+                releaseRun(r);
+                preview();
+                return;
+            }
+            r.bgm?.pause();
+            disposeSlot(slot);
+            r.slot = r.upcoming;
+            r.upcoming = null;
+            playSlot(r, index + 1, 0).catch((e)=>stopFailure(r, e));
+            return;
+        }
+        r.frame = requestAnimationFrame(tick);
+    };
+    r.frame = requestAnimationFrame(tick);
+}
+const recordFormats = [
+    {
+        ext: 'mp4',
+        label: 'MP4 · H.264 / AAC',
+        types: [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1,mp4a.40.2'
+        ]
+    },
+    {
+        ext: 'webm',
+        label: 'WebM · VP8 / Opus',
+        types: [
+            'video/webm;codecs=vp8,opus'
+        ]
+    },
+    {
+        ext: 'webm',
+        label: 'WebM · VP9 / Opus',
+        types: [
+            'video/webm;codecs=vp9,opus'
+        ]
+    },
+    {
+        ext: 'mp4',
+        label: 'MP4 · ブラウザ標準',
+        types: [
+            'video/mp4'
+        ]
+    },
+    {
+        ext: 'webm',
+        label: 'WebM · ブラウザ標準',
+        types: [
+            'video/webm'
+        ]
+    }
+];
+let formats = [], downloadUrl = null;
+function openExport() {
+    if (!p.clips.length || job || busy) return;
+    stopRun();
+    formats = [];
+    const extSeen = new Set();
+    if (window.MediaRecorder && canvas.captureStream) for (const v of recordFormats){
+        const type = v.types.find((t)=>MediaRecorder.isTypeSupported(t));
+        if (type && !extSeen.has(v.ext)) {
+            formats.push({
+                ...v,
+                type
+            });
+            extSeen.add(v.ext);
+        }
+    }
+    $('format').replaceChildren(...formats.map((v, i)=>new Option(v.label, i)));
+    $('exportInfo').textContent = formats.length ? '長さ ' + fmt(duration()) + '。書き出し中は、このタブを表示したままにしてください。' : 'このブラウザでは動画を書き出せません。別のブラウザでお試しください。';
+    $('exportOptions').hidden = false;
+    $('progressPart').hidden = true;
+    $('download').hidden = true;
+    $('startExport').hidden = !formats.length;
+    $('startExport').disabled = false;
+    $('closeExport').textContent = '閉じる';
+    $('exportDialog').showModal();
+}
+function tidyJob(j) {
+    if (j.silence) {
+        j.silence.stop();
+        j.silence.disconnect();
+    }
+    if (run?.exporting) releaseRun(run);
+    if (master && j.dest) {
+        master.disconnect(j.dest);
+        j.dest.stream.getTracks().forEach((t)=>t.stop());
+    }
+    j.videoStream?.getTracks().forEach((t)=>t.stop());
+    if (listen) listen.gain.value = 1;
+    job = null;
+    pos = j.savedPos;
+    setResolution(540);
+    render();
+}
+function failExport(message) {
+    const j = job;
+    if (!j) return;
+    j.failed = true;
+    if (j.rec && j.rec.state !== 'inactive') try {
+        j.rec.stop();
+    } catch  {}
+    tidyJob(j);
+    $('progressPart').hidden = false;
+    $('progress').hidden = true;
+    $('exportText').textContent = message;
+    $('startExport').hidden = false;
+    $('startExport').disabled = false;
+    $('closeExport').textContent = '閉じる';
+    $('exportOptions').hidden = false;
+}
+function cancelExport() {
+    if (job) {
+        failExport('書き出しを中止しました');
+    } else $('exportDialog').close();
+}
+async function startExport() {
+    const choice = formats[+$('format').value];
+    if (job || !choice) return;
+    const j = {
+        savedPos: pos,
+        chunks: [],
+        failed: false
+    };
+    job = j;
+    try {
+        await setupSound();
+        if (job !== j) return;
+        setResolution(+$('quality').value);
+        j.videoStream = canvas.captureStream(30);
+        j.dest = audioCtx.createMediaStreamDestination();
+        master.connect(j.dest);
+        j.silence = audioCtx.createConstantSource();
+        j.silence.offset.value = 0;
+        j.silence.connect(j.dest);
+        j.silence.start();
+        const stream = new MediaStream([
+            ...j.videoStream.getVideoTracks(),
+            ...j.dest.stream.getAudioTracks()
+        ]);
+        const bits = +$('quality').value >= 1080 ? 7000000 : 3500000;
+        j.rec = new MediaRecorder(stream, {
+            mimeType: choice.type,
+            videoBitsPerSecond: bits,
+            audioBitsPerSecond: 128000
+        });
+        j.rec.ondataavailable = (e)=>{
+            if (e.data.size) j.chunks.push(e.data);
+        };
+        j.rec.onerror = (e)=>{
+            if (job === j) failExport(e.error?.message || '書き出しに失敗しました');
+        };
+        j.rec.onstop = async ()=>{
+            if (job !== j || j.failed) return;
+            try {
+                let blob = new Blob(j.chunks, {
+                    type: j.rec.mimeType || choice.type
+                });
+                if (!blob.size) throw Error('動画データが空でした');
+                if (choice.ext === 'webm') blob = await finiteWebM(blob, duration());
+                if (job !== j) return;
+                if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+                downloadUrl = URL.createObjectURL(blob);
+                const a = $('download');
+                a.href = downloadUrl;
+                a.download = ($('fileName').value.trim().replace(/[\\/:*?"<>|]/g, '_') || 'koma-movie') + '.' + choice.ext;
+                a.hidden = false;
+                $('progress').value = 1;
+                $('exportText').textContent = '書き出し完了 · ' + (blob.size / 1048576).toFixed(2) + ' MB';
+                $('closeExport').textContent = '閉じる';
+                tidyJob(j);
+            } catch (e) {
+                failExport(e.message);
+            }
+        };
+        $('exportOptions').hidden = true;
+        $('startExport').hidden = true;
+        $('progressPart').hidden = false;
+        $('progress').hidden = false;
+        $('progress').value = 0;
+        $('exportText').textContent = '書き出しを準備中…';
+        $('closeExport').textContent = '中止';
+        pos = 0;
+        await beginRun(true);
+    } catch (e) {
+        failExport(e.message);
+    }
+}
+async function finiteWebM(blob, seconds) {
+    const b = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+    function vint(i, id = false) {
+        if (i >= b.length || !b[i]) return null;
+        let mask = 128, n = 1;
+        while(!(b[i] & mask)){
+            mask >>= 1;
+            n++;
+        }
+        if (n > (id ? 4 : 8) || i + n > b.length) return null;
+        let value = id ? b[i] : b[i] & mask - 1;
+        for(let k = 1; k < n; k++)value = value * 256 + b[i + k];
+        return {
+            n,
+            value
+        };
+    }
+    function hdr(i) {
+        const id = vint(i, true);
+        if (!id) return null;
+        const size = vint(i + id.n);
+        if (!size) return null;
+        return {
+            id: id.value,
+            start: i,
+            field: i + id.n,
+            bytes: size.n,
+            data: i + id.n + size.n,
+            n: size.value
+        };
+    }
+    const first = hdr(0);
+    if (!first) return blob;
+    const seg = hdr(first.data + first.n);
+    if (seg?.id !== 0x18538067) return blob;
+    let h = hdr(seg.data);
+    if (h?.id !== 0x1549a966 || h.data + h.n > b.length) return blob;
+    let scale = 1000000;
+    for(let i = h.data; i < h.data + h.n;){
+        const sub = hdr(i);
+        if (!sub || sub.data + sub.n > h.data + h.n) return blob;
+        if (sub.id === 0x4489) return blob;
+        if (sub.id === 0x2ad7b1) {
+            scale = 0;
+            for(let j = sub.data; j < sub.data + sub.n; j++)scale = scale * 256 + b[j];
+        }
+        i = sub.data + sub.n;
+    }
+    if (!scale || h.n + 11 >= 2 ** (7 * h.bytes) - 1) return blob;
+    const extra = new Uint8Array(11);
+    extra.set([
+        0x44,
+        0x89,
+        0x88
+    ]);
+    new DataView(extra.buffer).setFloat64(3, seconds * 1e9 / scale);
+    let val = h.n + 11;
+    const size = new Uint8Array(h.bytes);
+    for(let i = size.length - 1; i >= 0; i--){
+        size[i] = val % 256;
+        val = Math.floor(val / 256);
+    }
+    size[0] |= 1 << 8 - size.length;
+    return new Blob([
+        blob.slice(0, h.field),
+        size,
+        blob.slice(h.data, h.data + h.n),
+        extra,
+        blob.slice(h.data + h.n)
+    ], {
+        type: blob.type
+    });
+}
+function goto(t) {
+    if (job || busy) return;
+    stopRun();
+    pos = limit(t, 0, duration());
+    updateTime();
+    preview();
+}
+function setTab(side) {
+    $('mediaPane').classList.toggle('mobileOff', side !== 'media');
+    $('propsPane').classList.toggle('mobileOff', side !== 'props');
+    $('mediaTab').setAttribute('aria-pressed', side === 'media');
+    $('propsTab').setAttribute('aria-pressed', side === 'props');
+}
+function pickClip(c) {
+    if (job || busy) return;
+    stopRun();
+    sel = c.id;
+    pos = startOf(c.id);
+    setTab('props');
+    render();
+}
+function refreshControls() {
+    const no = !p.clips.length, blocked = !!job || busy || !booted, c = clip(), idx = p.clips.indexOf(c);
+    for (const id of [
+        'play',
+        'seek',
+        'back',
+        'next',
+        'openExport'
+    ])$(id).disabled = blocked || no;
+    for (const id of [
+        'firstAdd',
+        'addFiles',
+        'demo',
+        'addMusic',
+        'ratio'
+    ])$(id).disabled = blocked;
+    $('fresh').disabled = blocked || !p.media.length && !p.clips.length && !p.music;
+    $('undo').disabled = blocked || !undoStack.length;
+    $('redo').disabled = blocked || !redoStack.length;
+    $('remove').disabled = blocked || !c;
+    $('left').disabled = blocked || idx <= 0;
+    $('right').disabled = blocked || idx < 0 || idx >= p.clips.length - 1;
+    $('play').replaceChildren(icon(run ? 'pause' : 'play'));
+    $('play').setAttribute('aria-label', run ? '一時停止' : '再生');
+    $('play').title = run ? '一時停止 (Space)' : '再生 (Space)';
+    updateTime();
+}
+function updateTime() {
+    const d = duration();
+    $('clock').textContent = fmt(pos);
+    $('total').textContent = fmt(d);
+    $('seek').max = Math.max(d, .01);
+    $('seek').value = pos;
+    $('needle').style.left = Math.min(scalePx * pos, Math.max(0, spanSecs * scalePx - 2)) + 'px';
+    const part = locate(pos);
+    $('split').disabled = !!job || busy || !part || part.local < .04 || dur(part.c) - part.local < .04;
+    if (job) {
+        $('progress').value = d ? pos / d : 0;
+        $('exportText').textContent = '書き出し中 ' + fmt(pos) + ' / ' + fmt(d);
+    }
+}
+function renderTracks() {
+    const d = duration(), room = Math.max(185, $('scroller').clientWidth - 2);
+    const span = d > 0 ? Math.max(3, d) : 10;
+    scalePx = Math.min(95, Math.max(room / span, Math.min(28, 8500 / span)));
+    spanSecs = Math.max(span, room / scalePx);
+    const ideal = 65 / scalePx;
+    const power = 10 ** Math.floor(Math.log10(ideal));
+    const unit = ([
+        1,
+        2,
+        5,
+        10
+    ].find((n)=>n >= ideal / power) || 10) * power;
+    $('trackBody').style.width = Math.max(room, Math.ceil(spanSecs * scalePx) + 2) + 'px';
+    $('trackBody').style.setProperty('--unit', unit * scalePx + 'px');
+    const ticks = [];
+    for(let t = 0; t < spanSecs - 1e-6; t += unit){
+        const e = makeEl('span', 'tick', t >= 60 ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : Number(t.toFixed(2)) + 's');
+        e.style.width = unit * scalePx + 'px';
+        ticks.push(e);
+    }
+    $('ruler').replaceChildren(...ticks);
+    $('clips').replaceChildren(...p.clips.map((c, i)=>{
+        const a = assets.get(c.asset), b = makeEl('button', 'tile' + (sel === c.id ? ' selected' : ''));
+        b.setAttribute('aria-pressed', sel === c.id);
+        b.setAttribute('aria-label', i + 1 + ' ' + a.name);
+        b.style.width = dur(c) * scalePx + 'px';
+        b.style.paddingInline = dur(c) * scalePx > 24 ? '5px' : '0';
+        b.title = i + 1 + '. ' + a.name + ' · ' + fmt(dur(c));
+        if (a.thumb && dur(c) * scalePx > 60) {
+            const im = new Image();
+            im.alt = '';
+            im.src = a.thumb;
+            b.append(im);
+        }
+        b.append(makeEl('span', '', a.name));
+        b.onclick = ()=>pickClip(c);
+        return b;
+    }));
+    if (!p.clips.length) $('clips').append(makeEl('span', 'laneHint', '追加したクリップが並びます'));
+    const a = assets.get(p.music);
+    $('musicLane').replaceChildren();
+    if (a && d) {
+        const t = makeEl('div', 'bgmTile', a.name);
+        t.prepend(icon('music'));
+        t.style.width = Math.min(d, a.duration) * scalePx + 'px';
+        $('musicLane').append(t);
+    } else $('musicLane').append(makeEl('span', 'laneHint', a ? a.name : 'BGMなし'));
+    $('clipCount').textContent = p.clips.length + ' カット';
+    updateTime();
+}
+function render() {
+    const c = clip();
+    $('ratio').value = p.ratio;
+    if (!job) setResolution(540);
+    $('stage').classList.toggle('empty', !p.clips.length);
+    $('emptyHint').hidden = !!p.clips.length;
+    canvas.style.visibility = p.clips.length ? 'visible' : 'hidden';
+    $('assetCount').textContent = p.media.length;
+    $('demo').parentElement.hidden = !!p.clips.length;
+    $('assets').replaceChildren(...p.media.map((id)=>{
+        const a = assets.get(id), r = makeEl('div', 'row');
+        r.style.flexWrap = 'nowrap';
+        r.style.gap = '3px';
+        const e = makeEl('button', 'assetRow');
+        e.title = 'タイムラインに追加：' + a.name;
+        e.style.flex = '1';
+        if (a.thumb) {
+            const img = new Image();
+            img.alt = '';
+            img.src = a.thumb;
+            e.append(img);
+        }
+        const s = makeEl('span', 'assetName', a.name);
+        s.append(makeEl('small', '', a.type === 'image' ? '画像' : fmt(a.duration)));
+        e.append(s, icon('plus'));
+        e.onclick = ()=>edit(()=>{
+                const c = makeClip(a);
+                pos = duration();
+                p.clips.push(c);
+                sel = c.id;
+            });
+        r.append(e);
+        if (!p.clips.some((c)=>c.asset === id)) {
+            const rm = makeEl('button', 'flat iBtn');
+            rm.title = '素材一覧から外す：' + a.name;
+            rm.setAttribute('aria-label', rm.title);
+            rm.append(icon('trash'));
+            rm.onclick = ()=>edit(()=>{
+                    p.media = p.media.filter((x)=>x !== id);
+                });
+            r.append(rm);
+        }
+        return r;
+    }));
+    $('noProps').hidden = !!c;
+    $('props').hidden = !c;
+    if (c) {
+        const a = assets.get(c.asset);
+        $('propName').textContent = a.name;
+        $('videoTrim').hidden = a.type === 'image';
+        $('stillLength').hidden = a.type !== 'image';
+        $('volumeField').hidden = a.type !== 'video';
+        $('clipIn').value = ceil2(c.in);
+        $('clipOut').value = ceil2(c.out);
+        $('clipOut').max = ceil2(a.duration);
+        $('clipIn').max = ceil2(c.out - .04);
+        $('length').value = ceil2(dur(c));
+        $('title').value = c.title;
+        $('titlePos').value = c.titlePos;
+        $('volume').value = c.volume;
+        $('vOut').value = c.volume + '%';
+    }
+    const m = assets.get(p.music);
+    $('bgLevel').hidden = !m;
+    $('removeMusic').hidden = !m;
+    $('addMusic').lastChild.textContent = m ? 'BGMを変更' : 'BGMを追加';
+    $('bgVolume').value = p.bgVolume;
+    $('bOut').value = p.bgVolume + '%';
+    renderTracks();
+    refreshControls();
+    preview();
+}
+function doSplit() {
+    const part = locate(pos);
+    if (!part || part.local < .04 || dur(part.c) - part.local < .04) return;
+    edit(()=>{
+        const { c, local } = part, second = {
+            ...c,
+            id: uid(),
+            in: c.in + local
+        };
+        c.out = second.in;
+        p.clips.splice(p.clips.indexOf(c) + 1, 0, second);
+        sel = second.id;
+    });
+    notify('再生位置で分割しました');
+}
+function removeClip() {
+    if (!clip()) return;
+    edit(()=>{
+        const idx = p.clips.indexOf(clip());
+        p.clips.splice(idx, 1);
+        sel = p.clips[Math.min(idx, p.clips.length - 1)]?.id;
+        pos = sel ? startOf(sel) : 0;
+    });
+}
+function reorder(delta) {
+    const i = p.clips.indexOf(clip()), j = i + delta;
+    if (i < 0 || j < 0 || j >= p.clips.length) return;
+    edit(()=>{
+        [p.clips[i], p.clips[j]] = [
+            p.clips[j],
+            p.clips[i]
+        ];
+        pos = startOf(sel);
+    });
+}
+function changeTrim(which) {
+    const c = clip();
+    if (!c) return;
+    const a = assets.get(c.asset), v = $(which).valueAsNumber;
+    if (!Number.isFinite(v)) {
+        render();
+        return;
+    }
+    let low = 0, high = a.duration;
+    if (which === 'clipIn') high = c.out - .04;
+    if (which === 'clipOut') low = c.in + .04;
+    if (which === 'length') {
+        low = .04;
+        high = 3600;
+    }
+    if (v < low - .001 || v > high + .001) {
+        notify('入力できる範囲：' + ceil2(low) + ' 〜 ' + ceil2(high) + ' 秒');
+        render();
+        return;
+    }
+    edit(()=>{
+        if (which === 'clipIn') c.in = limit(v, low, high);
+        else c.out = which === 'length' ? c.in + limit(v, low, high) : limit(v, low, high);
+        pos = startOf(sel);
+    });
+}
+$('clipIn').onchange = ()=>changeTrim('clipIn');
+$('clipOut').onchange = ()=>changeTrim('clipOut');
+$('length').onchange = ()=>changeTrim('length');
+$('title').oninput = ()=>{
+    stopRun();
+    preview();
+};
+$('title').onchange = ()=>{
+    const val = $('title').value;
+    if (clip() && val !== clip().title) edit(()=>clip().title = val);
+};
+$('titlePos').onchange = ()=>{
+    const val = $('titlePos').value;
+    edit(()=>clip().titlePos = val);
+};
+$('volume').oninput = ()=>$('vOut').value = $('volume').value + '%';
+$('volume').onchange = ()=>{
+    const v = +$('volume').value;
+    edit(()=>clip().volume = v);
+};
+$('bgVolume').oninput = ()=>$('bOut').value = $('bgVolume').value + '%';
+$('bgVolume').onchange = ()=>{
+    const v = +$('bgVolume').value;
+    edit(()=>p.bgVolume = v);
+};
+$('ratio').onchange = ()=>{
+    const val = $('ratio').value;
+    edit(()=>p.ratio = val);
+};
+$('demo').onclick = ()=>{
+    if (!booted || busy || job) return;
+    const items = names.map((name, scene)=>assets.get('demo-' + scene) || activateAsset({
+            id: 'demo-' + scene,
+            type: 'demo',
+            name,
+            scene,
+            duration: 3,
+            thumb: sampleImage(scene)
+        }));
+    edit(()=>{
+        for (const a of items){
+            if (!p.media.includes(a.id)) p.media.push(a.id);
+            p.clips.push(makeClip(a));
+        }
+        sel = p.clips[0].id;
+        pos = 0;
+    });
+    saveProject(items);
+};
+$('addFiles').onclick = $('firstAdd').onclick = ()=>$('visualFile').click();
+$('visualFile').onchange = (e)=>{
+    importFiles([
+        ...e.target.files
+    ]);
+    e.target.value = '';
+};
+$('addMusic').onclick = ()=>$('musicFile').click();
+$('musicFile').onchange = (e)=>{
+    importFiles([
+        ...e.target.files
+    ].slice(0, 1), true);
+    e.target.value = '';
+};
+$('removeMusic').onclick = ()=>edit(()=>p.music = null);
+$('mediaTab').onclick = ()=>setTab('media');
+$('propsTab').onclick = ()=>setTab('props');
+$('fresh').onclick = ()=>{
+    edit(()=>{
+        p = {
+            media: [],
+            clips: [],
+            music: null,
+            bgVolume: 35,
+            ratio: '16:9'
+        };
+        sel = null;
+        pos = 0;
+        setTab('media');
+    });
+    notify('新規プロジェクトを開きました。「元に戻す」で復元できます');
+};
+$('undo').onclick = ()=>historyStep(undoStack, redoStack);
+$('redo').onclick = ()=>historyStep(redoStack, undoStack);
+$('play').onclick = ()=>run ? stopRun() : beginRun();
+$('back').onclick = ()=>goto(pos - 1 / 30);
+$('next').onclick = ()=>goto(pos + 1 / 30);
+$('seek').oninput = (e)=>goto(+e.target.value);
+$('split').onclick = doSplit;
+$('remove').onclick = removeClip;
+$('left').onclick = ()=>reorder(-1);
+$('right').onclick = ()=>reorder(1);
+for (const id of [
+    'ruler',
+    'musicLane',
+    'clips'
+])$(id).onclick = (e)=>{
+    if (e.target.closest('button')) return;
+    goto((e.clientX - $(id).getBoundingClientRect().left) / scalePx);
+};
+$('openExport').onclick = openExport;
+$('closeExport').onclick = cancelExport;
+$('startExport').onclick = startExport;
+$('exportDialog').oncancel = (e)=>{
+    if (job) {
+        e.preventDefault();
+        cancelExport();
+    }
+};
+document.addEventListener('visibilitychange', ()=>{
+    if (document.hidden) {
+        if (job) failExport('画面が非表示になったため中止しました。タブを開いたまま再度お試しください。');
+        else stopRun();
+    }
+});
+for (const name of [
+    'dragover',
+    'drop'
+])document.addEventListener(name, (e)=>{
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+});
+const stage = $('stage');
+stage.ondragover = (e)=>{
+    e.preventDefault();
+    stage.classList.add('dragging');
+};
+stage.ondragleave = ()=>stage.classList.remove('dragging');
+stage.ondrop = (e)=>{
+    e.preventDefault();
+    stage.classList.remove('dragging');
+    importFiles([
+        ...e.dataTransfer.files
+    ]);
+};
+document.addEventListener('keydown', (e)=>{
+    if (!booted || job || busy || $('exportDialog').open || e.target.matches('input,select,textarea,[contenteditable]')) return;
+    const key = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && key === 'z') {
+        e.preventDefault();
+        e.shiftKey ? $('redo').click() : $('undo').click();
+    } else if (mod && key === 'y') {
+        e.preventDefault();
+        $('redo').click();
+    } else if (!mod && key === ' ' && !e.target.closest('button,a')) {
+        e.preventDefault();
+        $('play').click();
+    } else if (!mod && key === 's') $('split').click();
+    else if (key === 'delete') $('remove').click();
+    else if (!mod && key === 'arrowleft') {
+        e.preventDefault();
+        $('back').click();
+    } else if (!mod && key === 'arrowright') {
+        e.preventDefault();
+        $('next').click();
+    }
+});
+new ResizeObserver(()=>{
+    if (booted) renderTracks();
+}).observe($('scroller'));
+setResolution(540);
+refreshControls();
+boot();
+</script>
+</body>
+</html>
