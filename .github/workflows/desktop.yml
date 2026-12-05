@@ -1,0 +1,76 @@
+name: KOMA Desktop
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Linux media and GUI test tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-noto-cjk xvfb xauth
+      - name: Locate FFmpeg with text rendering on macOS
+        if: runner.os == 'macOS'
+        run: |
+          if ! ffmpeg -hide_banner -filters 2>/dev/null | grep ' drawtext ' > /dev/null; then
+            brew install ffmpeg-full
+            brew --prefix ffmpeg-full | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          fi
+      - name: Install FFmpeg on Windows
+        if: runner.os == 'Windows'
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+      - name: Test editor and native window on Linux
+        if: runner.os == 'Linux'
+        env:
+          KOMA_REQUIRE_GUI: '1'
+        run: xvfb-run -a python -m unittest discover -s desktop -v
+      - name: Test editor and window on other platforms
+        if: runner.os != 'Linux'
+        env:
+          KOMA_REQUIRE_GUI: '1'
+        run: python -m unittest discover -s desktop -v
+      - name: Build native application
+        run: |
+          python -m pip install "pyinstaller>=6.17,<7"
+          python -m PyInstaller --windowed --onedir --name KOMA-Desktop desktop/koma.py
+      - name: Archive macOS application bundle
+        if: runner.os == 'macOS'
+        run: tar -C dist -czf KOMA-Desktop-macOS.tar.gz KOMA-Desktop.app
+      - name: Archive Linux executable and dependencies
+        if: runner.os == 'Linux'
+        run: tar -C dist -czf KOMA-Desktop-Linux.tar.gz KOMA-Desktop
+      - name: Archive Windows executable and dependencies
+        if: runner.os == 'Windows'
+        run: python -c "import shutil; shutil.make_archive('KOMA-Desktop-Windows','zip','dist','KOMA-Desktop')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KOMA-Desktop-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            KOMA-Desktop-*.tar.gz
+            KOMA-Desktop-*.zip
+          if-no-files-found: error
+          retention-days: 14
