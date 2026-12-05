@@ -915,6 +915,75 @@ input[type=range]{
     margin-left:7px
   }
 }
+.inspectGroup{
+  border-top:1px solid var(--line);
+  margin-top:12px;
+  padding-top:9px
+}
+.inspectGroup summary{
+  color:var(--ink);
+  cursor:pointer;
+  font-size:13px;
+  font-weight:650;
+  padding:3px 0
+}
+.inspectGroup summary:focus-visible{
+  outline:2px solid var(--lime);
+  outline-offset:3px
+}
+.sourcePicker{
+  display:flex;
+  gap:5px;
+  align-items:stretch
+}
+.sourcePicker select{
+  flex:1
+}
+.sourcePicker button{
+  min-height:34px;
+  width:36px
+}
+.fields2{
+  grid-template-columns:repeat(2,minmax(0,1fr))
+}
+.propsPane input[type=color]{
+  height:34px;
+  padding:3px 5px;
+  cursor:pointer
+}
+.compositeTile{
+  background:#464052;
+  border-color:#736782
+}
+.compositeTile.selected{
+  background:#55495f
+}
+.laneGap{
+  flex:none
+}
+.zoomTools{
+  border-left:1px solid var(--line);
+  padding-left:7px;
+  display:flex;
+  align-items:center;
+  gap:3px
+}
+.zoomTools button{
+  min-width:30px
+}
+.zoomTools .icon{
+  width:15px;
+  height:15px
+}
+@media(min-width:741px){
+  .propsPane .paneBody{
+    flex:1 1 0;
+    min-height:180px;
+    overflow:auto;
+    scrollbar-width:thin;
+    scrollbar-color:#526151 transparent
+  }
+}
 @media(prefers-reduced-motion:reduce){
   *{
     transition:none!important
@@ -947,6 +1016,7 @@ input[type=range]{
 <div class="panelHead"><i data-i="monitor"></i>
 <h2>プレビュー</h2>
 <div class="grow"></div>
+<button id="snapshotPng" class="flat iBtn" aria-label="現在のフレームをPNGで保存" title="現在のフレームをPNGで保存" data-icon="camera"></button>
 <select class="pick" id="ratio" aria-label="画面比率">
 <option value="16:9">16:9 横長</option>
 <option value="9:16">9:16 縦長</option>
@@ -971,19 +1041,56 @@ input[type=range]{
 <div id="noProps" class="propLead">タイムラインでクリップを選択</div>
 <div id="props" hidden>
 <p id="propName" class="propName"></p>
+<details class="inspectGroup" open><summary>画面構成</summary>
+<label class="field">レイアウト<select id="layout">
+<option value="single">1画面</option>
+<option value="splitH">左右に並べる</option>
+<option value="splitV">上下に並べる</option>
+<option value="pip">ピクチャー・イン・ピクチャー</option></select></label>
+<div class="field">
+<label for="overlayAsset">サブ映像</label>
+<div class="sourcePicker">
+<select id="overlayAsset">
+<option value="">なし</option></select>
+<button id="addOverlay" class="iBtn" data-icon="plus" title="ファイルからサブ映像を読み込む" aria-label="ファイルからサブ映像を読み込む"></button></div></div>
+<div id="overlayControls">
+<div class="fields2">
+<label class="field" id="offsetField">サブ開始（秒）<input id="overlayIn" min="0" step="0.01" type="number"></label>
+<label class="field" id="cornerField">小窓の位置<select id="corner">
+<option value="br">右下</option>
+<option value="bl">左下</option>
+<option value="tr">右上</option>
+<option value="tl">左上</option></select></label></div>
+<p id="overlayHint" class="helpText"></p></div>
+<label class="field">映像の収め方<select id="fit">
+<option value="contain">全体を表示</option>
+<option value="cover">枠いっぱいに拡大</option></select></label>
+</details>
+<details class="inspectGroup" open><summary>長さ・音量</summary>
 <div id="videoTrim" class="fields2">
 <label class="field">開始（秒）<input type="number" id="clipIn" min="0" step="0.01"></label>
-<label class="field">終了（秒）<input type="number" id="clipOut" min="0.03" step="0.01"></label></div>
+<label class="field">終了（秒）<input type="number" id="clipOut" min="0.04" step="0.01"></label></div>
 <label class="field" id="stillLength">表示時間（秒）<input type="number" id="length" step="0.1" min="0.04" max="3600"></label>
 <div class="field" id="volumeField">
 <label for="volume">元の音量<output id="vOut"></output></label>
 <input type="range" id="volume" min="0" max="100"></div>
-<div class="divider"></div>
-<label class="field">テロップ<input id="title" type="text" maxlength="80" placeholder="表示する文字を入力"></label>
+</details>
+<details class="inspectGroup"><summary>フェード</summary>
+<div class="fields2">
+<label class="field">イン（秒）<input type="number" id="fadeIn" min="0" step="0.01"></label>
+<label class="field">アウト（秒）<input type="number" id="fadeOut" min="0" step="0.01"></label></div></details>
+<details class="inspectGroup"><summary>テロップ</summary>
+<label class="field">表示する文字<input id="title" type="text" maxlength="80" placeholder="テロップを入力"></label>
 <label class="field">文字の位置<select id="titlePos">
 <option value="bottom">下</option>
 <option value="center">中央</option>
 <option value="top">上</option></select></label>
+<div class="fields2">
+<label class="field">大きさ<select id="captionSize">
+<option value="small">小</option>
+<option value="normal">標準</option>
+<option value="large">大</option></select></label>
+<label class="field">文字色<input id="captionColor" type="color" value="#ffffff"></label></div></details>
 <div class="divider"></div>
 <div class="tools">
 <button id="left" data-icon="left">前へ</button>
@@ -994,16 +1101,23 @@ input[type=range]{
 <h2>タイムライン</h2><span class="count" id="clipCount" style="margin-left:0">0 カット</span>
 <div class="tools">
 <button id="split" title="再生位置で分割 (S)" data-icon="cut">分割</button>
-<button id="remove" aria-label="選択クリップを削除" title="削除" data-icon="trash"><span class="btnWord">削除</span></button></div></div>
+<button id="duplicate" aria-label="選択クリップを複製" title="選択クリップを複製" data-icon="duplicate"><span class="btnWord">複製</span></button>
+<button id="remove" aria-label="選択クリップを削除" title="削除" data-icon="trash"><span class="btnWord">削除</span></button>
+<div class="zoomTools" role="group" aria-label="タイムラインのズーム">
+<button id="zoomOut" title="タイムラインを縮小" aria-label="タイムラインを縮小" data-icon="minus"></button>
+<button id="zoomFit" title="タイムライン全体を表示">全体</button>
+<button id="zoomIn" title="タイムラインを拡大" aria-label="タイムラインを拡大" data-icon="plus"></button></div></div></div>
 <div class="trackbox">
 <div class="labels">
 <div class="labelRuler"></div>
 <div><i data-i="film"></i>映像</div>
+<div id="overlayLabel" hidden><i data-i="stack"></i>サブ</div>
 <div><i data-i="music"></i>BGM</div></div>
 <div class="scrollTrack" id="scroller">
 <div class="trackBody" id="trackBody">
 <div class="ruler" id="ruler" title="クリックして移動"></div>
 <div class="lane" id="clips"></div>
+<div class="lane" id="overlayLane" hidden></div>
 <div class="lane" id="musicLane"></div>
 <div class="needle" id="needle"></div></div></div></div>
 <div class="musicfoot">
@@ -1016,6 +1130,7 @@ input[type=range]{
 <button id="propsTab" aria-pressed="false" data-icon="sliders">クリップ設定</button></div>
 <div id="foot" class="footer"><i data-i="device"></i><span>素材はこの端末内で処理されます</span></div></main>
 <input type="file" id="visualFile" accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.mkv" multiple hidden>
+<input type="file" id="overlayFile" accept="video/*,image/*,.mp4,.mov,.webm,.m4v,.mkv" hidden>
 <input type="file" id="musicFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
 <dialog id="exportDialog" class="dialog">
 <h2>動画を書き出す</h2>
@@ -1026,7 +1141,8 @@ input[type=range]{
 <option value="720">720p</option>
 <option value="1080">1080p</option>
 <option value="480">480p</option></select></label>
-<p id="exportInfo"></p></div>
+<p id="exportInfo"></p>
+<button id="exportSrt" type="button">字幕を保存 (.srt)</button></div>
 <div id="progressPart" hidden>
 <p id="exportText" role="status"></p><progress id="progress" value="0" max="1"></progress></div>
 <div class="actions">
@@ -1038,6 +1154,9 @@ input[type=range]{
 'use strict';
 const $ = (id)=>document.getElementById(id);
 const paths = {
+    minus: '<path d="M5 12h14"/>',
+    camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/>',
+    duplicate: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M5 16H3V3h13v2"/>',
     newProject: '<path d="M6 3h8l4 4v5M6 3v18h6M14 3v5h5m-2 7v6m-3-3h6"/>',
     stack: '<rect x="4" y="6" width="15" height="13" rx="2"/><path d="M7 3h12a3 3 0 0 1 3 3v10M7 15l3-3 3 2 2-3 2 3"/>',
     monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
@@ -1169,7 +1288,7 @@ let p = {
     bgVolume: 35,
     ratio: '16:9'
 }, sel = null, pos = 0, run = null, job = null, busy = false, db = null, booted = false, dbWritable = true;
-let previewEpoch = 0, preparedPreview = null, scalePx = 60, spanSecs = 10;
+let previewEpoch = 0, preparedPreview = null, scalePx = 60, spanSecs = 10, timelineZoom = 1;
 const clip = ()=>p.clips.find((c)=>c.id === sel), dur = (c)=>Math.max(.001, c.out - c.in);
 const duration = ()=>p.clips.reduce((sum, c)=>sum + dur(c), 0);
 function startOf(id) {
@@ -1193,8 +1312,77 @@ function locate(t) {
     }
     return null;
 }
+const clipDefaults = {
+    overlay: null,
+    overlayIn: 0,
+    layout: 'single',
+    corner: 'br',
+    fit: 'contain',
+    fadeIn: 0,
+    fadeOut: 0,
+    captionSize: 'normal',
+    captionColor: '#ffffff'
+};
+const layouts = {
+    single: '1画面',
+    splitH: '左右',
+    splitV: '上下',
+    pip: '小窓'
+};
+function boundedSeconds(value, max) {
+    return limit(Number.isFinite(value) ? value : 0, 0, max);
+}
+function visualAsset(a) {
+    return a && [
+        'video',
+        'image',
+        'demo'
+    ].includes(a.type);
+}
+function clampFades(c) {
+    for (const key of [
+        'fadeIn',
+        'fadeOut'
+    ])c[key] = boundedSeconds(c[key], dur(c) / 2);
+}
+function setOverlay(c, id) {
+    const a = assets.get(id);
+    c.overlay = visualAsset(a) ? a.id : null;
+    c.overlayIn = 0;
+    if (!c.overlay) c.layout = 'single';
+    else if (c.layout === 'single') c.layout = 'splitH';
+}
+function restoreClip(record) {
+    const c = {
+        ...clipDefaults,
+        ...record
+    }, a = assets.get(c.overlay);
+    if (!Object.hasOwn(layouts, c.layout)) c.layout = 'single';
+    if (!visualAsset(a)) {
+        setOverlay(c, null);
+    } else c.overlayIn = boundedSeconds(c.overlayIn, a.type === 'image' ? 0 : a.duration);
+    if (![
+        'tl',
+        'tr',
+        'bl',
+        'br'
+    ].includes(c.corner)) c.corner = 'br';
+    if (![
+        'contain',
+        'cover'
+    ].includes(c.fit)) c.fit = 'contain';
+    if (![
+        'small',
+        'normal',
+        'large'
+    ].includes(c.captionSize)) c.captionSize = 'normal';
+    if (!/^#[0-9a-f]{6}$/i.test(c.captionColor)) c.captionColor = '#ffffff';
+    clampFades(c);
+    return c;
+}
 function makeClip(a) {
     return {
+        ...clipDefaults,
         id: uid(),
         asset: a.id,
         in: 0,
@@ -1264,26 +1452,40 @@ function onSaveFail() {
     dbWritable = false;
     storeStatus('自動保存できません。このタブ内で編集できます', true);
 }
-function saveProject(newAssets = []) {
+function assetRefs(project) {
+    return new Set([
+        ...project.media,
+        ...project.clips.flatMap((c)=>[
+                c.asset,
+                c.overlay
+            ]),
+        project.music
+    ].filter(Boolean));
+}
+function saveProject() {
     if (!db || !dbWritable) return;
     try {
-        const tx = db.transaction([
+        const project = clone(p), tx = db.transaction([
             'projects',
             'media'
-        ], 'readwrite');
-        for (const a of newAssets){
-            const rec = {
-                id: a.id,
-                type: a.type,
-                name: a.name,
-                duration: a.duration,
-                scene: a.scene,
-                thumb: a.thumb,
-                blob: a.blob
+        ], 'readwrite'), media = tx.objectStore('media');
+        for (const id of assetRefs(project)){
+            const a = assets.get(id);
+            if (!a) continue;
+            const key = media.getKey(id);
+            key.onsuccess = ()=>{
+                if (key.result === undefined) media.put({
+                    id: a.id,
+                    type: a.type,
+                    name: a.name,
+                    duration: a.duration,
+                    scene: a.scene,
+                    thumb: a.thumb,
+                    blob: a.blob
+                });
             };
-            tx.objectStore('media').put(rec);
         }
-        tx.objectStore('projects').put(clone(p), 'current');
+        tx.objectStore('projects').put(project, 'current');
         done(tx).then(()=>{
             if (dbWritable) storeStatus('この端末に自動保存済み');
         }).catch(onSaveFail);
@@ -1312,34 +1514,27 @@ async function boot() {
         const tx = db.transaction([
             'projects',
             'media'
-        ]);
-        const old = await requestVal(tx.objectStore('projects').get('current'));
+        ], 'readwrite'), media = tx.objectStore('media'), old = await requestVal(tx.objectStore('projects').get('current'));
+        const clips = old?.clips ?? [], ids = old ? assetRefs(old) : new Set();
+        const records = await Promise.all([
+            ...ids
+        ].map((id)=>requestVal(media.get(id))));
+        records.filter(Boolean).forEach(activateAsset);
         if (old) {
-            let ids = [
-                ...new Set([
-                    ...old.media,
-                    ...old.clips.map((c)=>c.asset),
-                    ...old.music ? [
-                        old.music
-                    ] : []
-                ])
-            ];
-            const read = db.transaction('media');
-            const records = await Promise.all(ids.map((id)=>requestVal(read.objectStore('media').get(id))));
-            records.filter(Boolean).forEach(activateAsset);
             p = old;
-            p.clips = p.clips.filter((c)=>assets.has(c.asset));
-            p.media = p.media.filter((id)=>assets.has(id));
+            p.clips = clips.filter((c)=>visualAsset(assets.get(c.asset))).map(restoreClip);
+            p.media = [
+                ...ids
+            ].filter((id)=>visualAsset(assets.get(id)));
             if (!assets.has(p.music)) p.music = null;
             sel = p.clips[0]?.id;
             storeStatus('前回の編集を復元しました');
         }
-        const gc = db.transaction('media', 'readwrite');
-        const keys = gc.objectStore('media').openKeyCursor();
+        const keys = media.openKeyCursor();
         keys.onsuccess = ()=>{
             const cur = keys.result;
             if (cur) {
-                if (!assets.has(cur.key)) gc.objectStore('media').delete(cur.key);
+                if (!ids.has(cur.key)) media.delete(cur.key);
                 cur.continue();
             }
         };
@@ -1455,17 +1650,18 @@ async function inspectFile(file, music) {
         throw e;
     }
 }
-async function importFiles(files, music = false) {
+async function importFiles(files, target = 'timeline') {
     if (!files.length || busy || job || !booted) return;
+    const secondary = target === 'overlay', music = target === 'music', c = clip();
+    if (secondary && !c) return;
     stopRun();
     busy = true;
     refreshControls();
-    let added = [], fails = [];
-    const old = snapshot();
+    const added = [], fails = [], old = snapshot();
     try {
-        for (const file of files){
+        for (const file of target === 'timeline' ? files : files.slice(0, 1)){
             try {
-                let a = await inspectFile(file, music);
+                const a = await inspectFile(file, music);
                 assets.set(a.id, a);
                 added.push(a);
             } catch (e) {
@@ -1476,48 +1672,59 @@ async function importFiles(files, music = false) {
             undoStack.push(old);
             if (undoStack.length > 45) undoStack.shift();
             redoStack.length = 0;
-            if (music) {
-                p.music = added[0].id;
-            } else {
+            if (music) p.music = added[0].id;
+            else {
                 p.media.push(...added.map((a)=>a.id));
-                const cuts = added.map(makeClip);
-                const offset = duration();
-                p.clips.push(...cuts);
-                sel = cuts[0].id;
-                pos = offset;
+                if (secondary) {
+                    setOverlay(c, added[0].id);
+                    setTab('props');
+                } else {
+                    const cuts = added.map(makeClip);
+                    pos = duration();
+                    p.clips.push(...cuts);
+                    sel = cuts[0].id;
+                }
             }
-            saveProject(added);
+            saveProject();
         }
     } finally{
         busy = false;
         render();
         if (fails.length) notify(fails.join(' / '));
-        else if (added.length) notify(music ? 'BGMを追加しました' : added.length + ' 件をタイムラインに追加しました');
+        else if (added.length) notify(music ? 'BGMを追加しました' : secondary ? 'サブ映像を追加しました' : added.length + ' 件をタイムラインに追加しました');
     }
 }
-const canvas = $('screen'), ctx = canvas.getContext('2d', {
+const canvas = $('screen');
+const ctx = canvas.getContext('2d', {
     alpha: false
 });
-function setResolution(short) {
-    const [x, y] = p.ratio.split(':').map(Number);
-    canvas.width = Math.round(short * x / Math.min(x, y) / 2) * 2;
-    canvas.height = Math.round(short * y / Math.min(x, y) / 2) * 2;
+function setResolution(short, target = canvas, ratio = p.ratio) {
+    const [x, y] = ratio.split(':').map(Number);
+    const width = Math.round(short * x / Math.min(x, y) / 2) * 2;
+    const height = Math.round(short * y / Math.min(x, y) / 2) * 2;
+    if (target.width !== width) target.width = width;
+    if (target.height !== height) target.height = height;
 }
 function paintCaption(g, w, h, c) {
-    if (!c.title.trim()) return;
+    if (!c.title?.trim()) return;
     g.save();
-    const size = Math.round(Math.min(w, h) * .063);
+    const scale = {
+        small: .045,
+        normal: .063,
+        large: .085
+    }[c.captionSize] || .063;
+    const size = Math.round(Math.min(w, h) * scale);
     g.font = '650 ' + size + 'px system-ui,"Noto Sans JP",sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const rows = [];
     let line = '';
     for (const ch of c.title){
-        if (line && g.measureText(line + ch).width > w * .87) {
+        if (ch === '\n' || line && g.measureText(line + ch).width > w * .87) {
             rows.push(line);
             line = '';
         }
-        line += ch;
+        if (ch !== '\n') line += ch;
     }
     if (line) rows.push(line);
     const lh = size * 1.42, bh = rows.length * lh + size * .26;
@@ -1525,78 +1732,207 @@ function paintCaption(g, w, h, c) {
     const bw = Math.min(w * .96, Math.max(...rows.map((s)=>g.measureText(s).width)) + size * .9);
     g.fillStyle = 'rgba(10,15,13,.73)';
     g.fillRect((w - bw) / 2, top, bw, bh);
-    g.fillStyle = '#ffffff';
+    g.fillStyle = /^#[a-f\d]{6}$/i.test(c.captionColor || '') ? c.captionColor : '#ffffff';
     rows.forEach((s, i)=>g.fillText(s, w / 2, top + size * .13 + (i + .5) * lh));
     g.restore();
 }
-function draw(c, source, local) {
-    const w = canvas.width, h = canvas.height;
-    ctx.fillStyle = '#080b09';
-    ctx.fillRect(0, 0, w, h);
-    if (!c) return;
-    const a = assets.get(c.asset);
-    if (a.type === 'demo') {
-        const k = Math.min(w / 480, h / 270);
-        ctx.save();
-        ctx.translate((w - 480 * k) / 2, (h - 270 * k) / 2);
-        landscape(ctx, 480 * k, 270 * k, a.scene, c.in + local);
-        ctx.restore();
-    } else if (source) {
-        const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
-        if (sw && sh) {
-            const s = Math.min(w / sw, h / sh);
-            ctx.drawImage(source, (w - sw * s) / 2, (h - sh * s) / 2, sw * s, sh * s);
-        }
+function secondAsset(c) {
+    if (!c.overlay || ![
+        'splitH',
+        'splitV',
+        'pip'
+    ].includes(c.layout)) return null;
+    return assets.get(c.overlay) || null;
+}
+function overlayTime(c, local) {
+    return Math.max(0, Number(c.overlayIn) || 0) + local;
+}
+function frameTime(asset, seconds) {
+    return limit(seconds, 0, Math.max(0, asset.duration - .001));
+}
+function fadeLengths(c) {
+    const half = dur(c) / 2;
+    return [
+        limit(Number(c.fadeIn) || 0, 0, half),
+        limit(Number(c.fadeOut) || 0, 0, half)
+    ];
+}
+function fadeLevel(c, local) {
+    const [fadeIn, fadeOut] = fadeLengths(c);
+    return limit(Math.min(1, fadeIn ? local / fadeIn : 1, fadeOut ? (dur(c) - local) / fadeOut : 1), 0, 1);
+}
+function pictureRects(w, h, c, hasOverlay) {
+    const full = [
+        0,
+        0,
+        w,
+        h
+    ];
+    if (!hasOverlay) return [
+        full,
+        null
+    ];
+    if (c.layout === 'splitH') {
+        const half = Math.floor(w / 2);
+        return [
+            [
+                0,
+                0,
+                half,
+                h
+            ],
+            [
+                half,
+                0,
+                w - half,
+                h
+            ]
+        ];
     }
-    const editingText = !run && !job && c.id === sel && document.activeElement === $('title');
-    paintCaption(ctx, w, h, editingText ? {
+    if (c.layout === 'splitV') {
+        const half = Math.floor(h / 2);
+        return [
+            [
+                0,
+                0,
+                w,
+                half
+            ],
+            [
+                0,
+                half,
+                w,
+                h - half
+            ]
+        ];
+    }
+    const pw = Math.round(w * .34), ph = Math.round(h * .34);
+    const margin = Math.round(Math.min(w, h) * .035);
+    const corner = c.corner || 'br';
+    return [
+        full,
+        [
+            corner.endsWith('l') ? margin : w - pw - margin,
+            corner.startsWith('t') ? margin : h - ph - margin,
+            pw,
+            ph
+        ]
+    ];
+}
+function paintPane(g, rect, a, element, time, fit) {
+    const [x, y, w, h] = rect;
+    const sw = a.type === 'demo' ? 480 : element?.videoWidth || element?.naturalWidth;
+    const sh = a.type === 'demo' ? 270 : element?.videoHeight || element?.naturalHeight;
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = '#080b09';
+    g.fillRect(x, y, w, h);
+    if (sw && sh) {
+        const scale = fit === 'cover' ? Math.max(w / sw, h / sh) : Math.min(w / sw, h / sh);
+        const width = sw * scale, height = sh * scale;
+        g.translate(x + (w - width) / 2, y + (h - height) / 2);
+        if (a.type === 'demo') landscape(g, width, height, a.scene, frameTime(a, time));
+        else g.drawImage(element, 0, 0, width, height);
+    }
+    g.restore();
+}
+function paintFrame(g, c, local, primary, overlay, draft = false) {
+    const { width: w, height: h } = g.canvas;
+    g.fillStyle = '#080b09';
+    g.fillRect(0, 0, w, h);
+    if (!c) return;
+    const main = assets.get(c.asset), second = secondAsset(c);
+    const [baseRect, inset] = pictureRects(w, h, c, !!second);
+    if (main) paintPane(g, baseRect, main, primary, c.in + local, c.fit);
+    if (inset) paintPane(g, inset, second, overlay, overlayTime(c, local), c.fit);
+    const light = fadeLevel(c, local);
+    if (light < 1) {
+        g.fillStyle = 'rgba(0,0,0,' + (1 - light) + ')';
+        g.fillRect(0, 0, w, h);
+    }
+    const editingText = draft && c.id === sel && document.activeElement === $('title');
+    paintCaption(g, w, h, editingText ? {
         ...c,
         title: $('title').value
     } : c);
 }
+function dropStill(cache, role) {
+    if (cache[role]) clearTag(cache[role].el);
+    delete cache[role];
+}
+function dropPreview() {
+    if (!preparedPreview) return;
+    dropStill(preparedPreview, 'primary');
+    dropStill(preparedPreview, 'overlay');
+    preparedPreview = null;
+}
+async function stillSource(cache, role, a, time, current) {
+    if (cache[role] && cache[role].id !== a?.id) dropStill(cache, role);
+    if (!a || a.type === 'demo') return null;
+    if (a.type === 'image') return loadImage(a);
+    if (!cache[role]) {
+        const el = videoTag();
+        cache[role] = {
+            id: a.id,
+            el,
+            ready: eventReady(el, 'loadeddata', ()=>{
+                el.src = a.url;
+                el.load();
+            })
+        };
+    }
+    const rec = cache[role];
+    await rec.ready;
+    if (!current() || rec !== cache[role]) return null;
+    await seekMedia(rec.el, frameTime(a, time));
+    return rec.el;
+}
+async function stillSources(cache, c, local, current) {
+    return Promise.all([
+        stillSource(cache, 'primary', assets.get(c.asset), c.in + local, current),
+        stillSource(cache, 'overlay', secondAsset(c), overlayTime(c, local), current)
+    ]);
+}
 async function preview() {
     if (run || job) return;
-    const id = ++previewEpoch, part = locate(pos);
+    const token = ++previewEpoch, part = locate(pos);
     if (!part) {
-        if (preparedPreview) {
-            clearTag(preparedPreview.el);
-            preparedPreview = null;
-        }
-        draw(null);
+        dropPreview();
+        paintFrame(ctx, null, 0);
         return;
     }
-    const { c, local } = part, a = assets.get(c.asset);
+    const current = ()=>token === previewEpoch && !run && !job;
+    preparedPreview ||= {};
     try {
-        let source = null;
-        if (preparedPreview && preparedPreview.id !== a.id) {
-            clearTag(preparedPreview.el);
-            preparedPreview = null;
-        }
-        if (a.type === 'image') source = await loadImage(a);
-        if (a.type === 'video') {
-            if (!preparedPreview) {
-                const el = videoTag();
-                preparedPreview = {
-                    el,
-                    id: a.id,
-                    ready: eventReady(el, 'loadeddata', ()=>{
-                        el.src = a.url;
-                        el.load();
-                    })
-                };
-            }
-            const rec = preparedPreview;
-            await rec.ready;
-            if (id !== previewEpoch) return;
-            await seekMedia(rec.el, Math.min(c.in + local, Math.max(0, a.duration - .002)));
-            source = rec.el;
-        }
-        if (id === previewEpoch && !run && !job) draw(c, source, local);
+        const [main, overlay] = await stillSources(preparedPreview, part.c, part.local, current);
+        if (current()) paintFrame(ctx, part.c, part.local, main, overlay, true);
     } catch (e) {
-        if (id === previewEpoch && !run && !job) {
-            draw(c, null, local);
+        if (current()) {
+            dropPreview();
+            paintFrame(ctx, part.c, part.local);
             notify(e.message);
         }
+    }
+}
+async function snapshotPng() {
+    const part = locate(pos);
+    if (!part || job) throw Error('保存するフレームを選んでください。');
+    const c = {
+        ...part.c
+    }, local = part.local, ratio = p.ratio, cache = {};
+    const target = document.createElement('canvas');
+    setResolution(720, target, ratio);
+    try {
+        const [main, overlay] = await stillSources(cache, c, local, ()=>true);
+        paintFrame(target.getContext('2d', {
+            alpha: false
+        }), c, local, main, overlay);
+        return await new Promise((resolve, reject)=>target.toBlob((blob)=>blob ? resolve(blob) : reject(Error('PNGを生成できませんでした。')), 'image/png'));
+    } finally{
+        dropStill(cache, 'primary');
+        dropStill(cache, 'overlay');
     }
 }
 let audioCtx = null, master = null, listen = null;
@@ -1613,47 +1949,115 @@ function setupSound() {
     return audioCtx.resume();
 }
 function linkSound(el, level) {
-    el.muted = false;
     const input = audioCtx.createMediaElementSource(el), gain = audioCtx.createGain();
     gain.gain.value = level;
     input.connect(gain);
     gain.connect(master);
-    return ()=>{
-        input.disconnect();
-        gain.disconnect();
+    el.muted = false;
+    return {
+        level: gain.gain,
+        close () {
+            input.disconnect();
+            gain.disconnect();
+        }
     };
+}
+function scheduleVolume(slot, local) {
+    if (!slot.audio) return;
+    const { c } = slot, param = slot.audio.level, now = audioCtx.currentTime;
+    const base = c.volume / 100, length = dur(c);
+    const [fadeIn, fadeOut] = fadeLengths(c);
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(base * fadeLevel(c, local), now);
+    if (fadeIn > local) param.linearRampToValueAtTime(base, now + fadeIn - local);
+    if (fadeOut && local < length) {
+        const start = length - fadeOut;
+        if (start > local) param.setValueAtTime(base, now + start - local);
+        param.linearRampToValueAtTime(0, now + length - local);
+    }
 }
 function disposeSlot(slot) {
     if (!slot || slot.closed) return;
     slot.closed = true;
-    if (slot.el) {
-        clearTag(slot.el);
-        slot.unlink?.();
-    }
+    slot.audio?.close();
+    for (const layer of [
+        slot.primary,
+        slot.overlay
+    ])if (layer?.el) clearTag(layer.el);
 }
 function prepareSlot(r, c, offset) {
-    const a = assets.get(c.asset), slot = {
+    const a = assets.get(c.asset), overlay = secondAsset(c);
+    const slot = {
         c,
-        el: null,
-        source: null,
-        closed: false
+        closed: false,
+        primary: {
+            asset: a,
+            source: null
+        },
+        overlay: overlay ? {
+            asset: overlay,
+            source: null
+        } : null
     };
-    slot.ready = (async ()=>{
-        if (a.type === 'image') slot.source = await loadImage(a);
-        if (a.type === 'video') {
-            const el = slot.el = videoTag();
-            await eventReady(el, 'loadeddata', ()=>{
-                el.src = a.url;
-                el.load();
-            });
-            if (run !== r || slot.closed) return;
-            await seekMedia(el, Math.min(c.in + offset, a.duration - .001));
-            if (run !== r || slot.closed) return;
-            slot.source = el;
-            slot.unlink = linkSound(el, c.volume / 100);
-        }
-    })().then(()=>null, (e)=>e);
+    async function prepare(layer, time, audible) {
+        if (!layer) return;
+        if (layer.asset.type === 'image') layer.source = await loadImage(layer.asset);
+        if (layer.asset.type !== 'video') return;
+        const el = layer.el = videoTag();
+        await eventReady(el, 'loadeddata', ()=>{
+            el.src = layer.asset.url;
+            el.load();
+        });
+        if (run !== r || slot.closed) return;
+        await seekMedia(el, frameTime(layer.asset, time));
+        if (run !== r || slot.closed) return;
+        layer.source = el;
+        if (audible) slot.audio = linkSound(el, c.volume / 100 * fadeLevel(c, offset));
+    }
+    slot.ready = Promise.all([
+        prepare(slot.primary, c.in + offset, true),
+        prepare(slot.overlay, overlayTime(c, offset), false)
+    ]).then(()=>null, (e)=>e);
     return slot;
+}
+async function startPictures(r, slot, local) {
+    const active = ()=>run === r && !slot.closed;
+    async function align(layer, time) {
+        if (!layer?.el) return;
+        const target = frameTime(layer.asset, time);
+        if (layer.el.seeking || Math.abs(layer.el.currentTime - target) > .025) await seekMedia(layer.el, target);
+    }
+    const secondaryTime = overlayTime(slot.c, local);
+    await Promise.all([
+        align(slot.primary, slot.c.in + local),
+        align(slot.overlay, secondaryTime)
+    ]);
+    if (!active()) return;
+    const secondary = slot.overlay;
+    scheduleVolume(slot, local);
+    const playSecondary = secondary?.el && secondaryTime < secondary.asset.duration - .001;
+    await Promise.all([
+        slot.primary.el?.play(),
+        playSecondary ? secondary.el.play() : null
+    ]);
+    if (active() && slot.audio) scheduleVolume(slot, limit(slot.primary.el.currentTime - slot.c.in, local, dur(slot.c)));
+}
+function drawSlot(slot, local) {
+    const layer = slot.overlay;
+    if (layer?.el && !layer.el.seeking) {
+        const expected = overlayTime(slot.c, local);
+        const target = frameTime(layer.asset, expected);
+        if (expected >= layer.asset.duration - .001) {
+            if (!layer.held) {
+                layer.el.pause();
+                if (Math.abs(layer.el.currentTime - target) > .004) layer.el.currentTime = target;
+                layer.held = true;
+            }
+        } else if (Math.abs(layer.el.currentTime - target) > .12) {
+            layer.el.currentTime = target;
+        }
+    }
+    paintFrame(ctx, slot.c, local, slot.primary.source, layer?.source);
 }
 function releaseRun(r) {
     cancelAnimationFrame(r.frame);
@@ -1661,8 +2065,8 @@ function releaseRun(r) {
     disposeSlot(r.slot);
     disposeSlot(r.upcoming);
     if (r.bgm) {
+        r.bgmAudio?.close();
         clearTag(r.bgm);
-        r.unBgm?.();
     }
     if (run === r) run = null;
     refreshControls();
@@ -1685,8 +2089,7 @@ function stopFailure(r, e) {
 async function prepareBgm(r) {
     const a = assets.get(p.music);
     if (!a || pos >= a.duration) return;
-    const el = document.createElement('audio');
-    r.bgm = el;
+    const el = r.bgm = document.createElement('audio');
     el.preload = 'auto';
     await eventReady(el, 'loadeddata', ()=>{
         el.src = a.url;
@@ -1694,13 +2097,13 @@ async function prepareBgm(r) {
     });
     if (run !== r) return;
     await seekMedia(el, pos);
-    if (run !== r) return;
-    r.unBgm = linkSound(el, p.bgVolume / 100);
+    if (run === r) r.bgmAudio = linkSound(el, p.bgVolume / 100);
 }
 async function beginRun(exporting = false) {
     if (run || !p.clips.length) return;
     if (pos >= duration() - .001 || exporting) pos = 0;
     ++previewEpoch;
+    dropPreview();
     const r = {
         exporting,
         frame: 0,
@@ -1724,28 +2127,28 @@ async function beginRun(exporting = false) {
         stopFailure(r, e);
     }
 }
+function prepareNext(r, index) {
+    r.upcoming = index + 1 < p.clips.length ? prepareSlot(r, p.clips[index + 1], 0) : null;
+}
 async function recordTimeline(r) {
     let index = 0, clipStart = 0, slot = r.slot;
     const captureTrack = job.videoStream.getVideoTracks()[0];
-    const firstError = await slot.ready;
+    const err = await slot.ready;
     if (run !== r) return;
-    if (firstError) throw firstError;
-    function warmNext() {
-        r.upcoming = index + 1 < p.clips.length ? prepareSlot(r, p.clips[index + 1], 0) : null;
-    }
-    warmNext();
-    draw(slot.c, slot.source, 0);
-    const plays = [];
-    if (slot.el) plays.push(slot.el.play());
-    if (r.bgm) plays.push(r.bgm.play());
-    await Promise.all(plays);
+    if (err) throw err;
+    prepareNext(r, index);
+    drawSlot(slot, 0);
+    await Promise.all([
+        startPictures(r, slot, 0),
+        r.bgm?.play()
+    ]);
     if (run !== r) return;
     const rec = job.rec;
     rec.start(200);
     const origin = performance.now(), end = duration();
     async function frame() {
         if (run !== r) return;
-        const t = Math.min(end, (performance.now() - origin) / 1000);
+        let t = Math.min(end, (performance.now() - origin) / 1000);
         if (t >= end) {
             pos = end;
             updateTime();
@@ -1755,33 +2158,26 @@ async function recordTimeline(r) {
         }
         while(index + 1 < p.clips.length && t >= clipStart + dur(slot.c)){
             clipStart += dur(slot.c);
-            const previous = slot;
-            previous.el?.pause();
+            disposeSlot(slot);
             slot = r.slot = r.upcoming;
             r.upcoming = null;
             index++;
-            const err = await slot.ready;
-            if (run !== r) {
-                disposeSlot(previous);
-                return;
-            }
-            if (err) {
-                disposeSlot(previous);
-                throw err;
-            }
-            draw(slot.c, slot.source, 0);
+            const error = await slot.ready;
+            if (run !== r) return;
+            if (error) throw error;
+            t = (performance.now() - origin) / 1000;
+            const offset = limit(t - clipStart, 0, dur(slot.c));
+            drawSlot(slot, offset);
             captureTrack.requestFrame?.();
-            setTimeout(()=>disposeSlot(previous), 0);
-            warmNext();
-            if (slot.el) {
-                const expected = slot.c.in + Math.max(0, (performance.now() - origin) / 1000 - clipStart);
-                if (expected > slot.c.in + .12) await seekMedia(slot.el, Math.min(expected, slot.c.out - .001));
+            prepareNext(r, index);
+            if (offset < dur(slot.c)) {
+                await startPictures(r, slot, offset);
                 if (run !== r) return;
-                slot.el.play().catch((e)=>stopFailure(r, e));
             }
         }
+        t = Math.min(end, (performance.now() - origin) / 1000);
         pos = t;
-        draw(slot.c, slot.source, Math.max(0, t - clipStart));
+        drawSlot(slot, limit(t - clipStart, 0, dur(slot.c)));
         updateTime();
         const elapsed = performance.now() - origin;
         const nextFrame = (Math.floor(elapsed * 30 / 1000) + 1) * 1000 / 30;
@@ -1797,28 +2193,29 @@ async function playSlot(r, index, offset) {
     const err = await slot.ready;
     if (run !== r) return;
     if (err) throw err;
-    if (index + 1 < p.clips.length) r.upcoming = prepareSlot(r, p.clips[index + 1], 0);
-    draw(c, slot.source, offset);
-    const plays = [];
-    if (slot.el) plays.push(slot.el.play());
-    if (r.bgm && base + offset < (assets.get(p.music)?.duration || 0) - .01) {
+    prepareNext(r, index);
+    drawSlot(slot, offset);
+    if (r.bgm && base + offset < assets.get(p.music).duration - .01) {
         if (Math.abs(r.bgm.currentTime - (base + offset)) > .085) await seekMedia(r.bgm, base + offset);
         if (run !== r) return;
-        plays.push(r.bgm.play());
     }
-    await Promise.all(plays);
+    const playMusic = r.bgm && base + offset < assets.get(p.music).duration - .01;
+    await Promise.all([
+        startPictures(r, slot, offset),
+        playMusic ? r.bgm.play() : null
+    ]);
     if (run !== r) return;
-    const began = performance.now(), mediaBase = c.in;
+    const began = performance.now();
     const tick = ()=>{
         if (run !== r) return;
-        let local = slot.el ? Math.max(offset, slot.el.currentTime - mediaBase) : offset + (performance.now() - began) / 1000;
-        if (slot.el?.ended) local = end;
+        const el = slot.primary.el;
+        let local = el ? Math.max(offset, el.currentTime - c.in) : offset + (performance.now() - began) / 1000;
+        if (el?.ended) local = end;
         local = limit(local, offset, end);
         pos = base + local;
-        draw(c, slot.source, local);
+        drawSlot(slot, local);
         updateTime();
         if (local >= end - .001) {
-            slot.el?.pause();
             if (index === p.clips.length - 1) {
                 pos = duration();
                 updateTime();
@@ -2112,7 +2509,8 @@ function refreshControls() {
         'seek',
         'back',
         'next',
-        'openExport'
+        'openExport',
+        'snapshotPng'
     ])$(id).disabled = blocked || no;
     for (const id of [
         'firstAdd',
@@ -2121,6 +2519,9 @@ function refreshControls() {
         'addMusic',
         'ratio'
     ])$(id).disabled = blocked;
+    for (const el of $('props').querySelectorAll('input,select,button'))el.disabled = blocked || !c;
+    $('duplicate').disabled = blocked || !c;
+    $('exportSrt').disabled = blocked || !p.clips.some((c)=>c.title?.trim());
     $('fresh').disabled = blocked || !p.media.length && !p.clips.length && !p.music;
     $('undo').disabled = blocked || !undoStack.length;
     $('redo').disabled = blocked || !redoStack.length;
@@ -2146,12 +2547,22 @@ function updateTime() {
         $('exportText').textContent = '書き出し中 ' + fmt(pos) + ' / ' + fmt(d);
     }
 }
+function tickLabel(seconds, precision) {
+    const scale = 10 ** precision, ticks = Math.round(seconds * scale);
+    if (ticks < 60 * scale) return Number((ticks / scale).toFixed(precision)) + 's';
+    const minutes = Math.floor(ticks / (60 * scale)), rest = ticks % (60 * scale) / scale;
+    return minutes + ':' + rest.toFixed(precision).padStart(precision ? 3 + precision : 2, '0');
+}
 function renderTracks() {
-    const d = duration(), room = Math.max(185, $('scroller').clientWidth - 2);
-    const span = d > 0 ? Math.max(3, d) : 10;
-    scalePx = Math.min(95, Math.max(room / span, Math.min(28, 8500 / span)));
-    spanSecs = Math.max(span, room / scalePx);
-    const ideal = 65 / scalePx;
+    const d = duration(), room = Math.max(1, $('scroller').clientWidth - 2);
+    const span = d || 10, maxWidth = Math.max(room, Math.min(80000, span * 600));
+    const width = limit(room * timelineZoom, room, maxWidth);
+    timelineZoom = width / room;
+    scalePx = width / span;
+    spanSecs = span;
+    $('zoomIn').disabled = !d || width >= maxWidth - 1;
+    $('zoomOut').disabled = $('zoomFit').disabled = !d || width <= room + 1;
+    const ideal = Math.max(65 / scalePx, span / 249);
     const power = 10 ** Math.floor(Math.log10(ideal));
     const unit = ([
         1,
@@ -2161,9 +2572,10 @@ function renderTracks() {
     ].find((n)=>n >= ideal / power) || 10) * power;
     $('trackBody').style.width = Math.max(room, Math.ceil(spanSecs * scalePx) + 2) + 'px';
     $('trackBody').style.setProperty('--unit', unit * scalePx + 'px');
+    const precision = Math.max(0, Math.min(6, -Math.floor(Math.log10(unit) + 1e-9)));
     const ticks = [];
     for(let t = 0; t < spanSecs - 1e-6; t += unit){
-        const e = makeEl('span', 'tick', t >= 60 ? Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') : Number(t.toFixed(2)) + 's');
+        const e = makeEl('span', 'tick', tickLabel(t, precision));
         e.style.width = unit * scalePx + 'px';
         ticks.push(e);
     }
@@ -2186,6 +2598,25 @@ function renderTracks() {
         return b;
     }));
     if (!p.clips.length) $('clips').append(makeEl('span', 'laneHint', '追加したクリップが並びます'));
+    const hasOverlay = p.clips.some((c)=>c.overlay && c.layout !== 'single');
+    $('overlayLane').hidden = $('overlayLabel').hidden = !hasOverlay;
+    $('overlayLane').replaceChildren(...hasOverlay ? p.clips.map((c)=>{
+        const a = assets.get(c.overlay), width = dur(c) * scalePx;
+        if (!a || c.layout === 'single') {
+            const gap = makeEl('span', 'laneGap');
+            gap.style.width = width + 'px';
+            return gap;
+        }
+        const tile = makeEl('button', 'tile compositeTile' + (sel === c.id ? ' selected' : ''));
+        tile.style.width = width + 'px';
+        tile.style.paddingInline = width > 24 ? '5px' : '0';
+        tile.title = layouts[c.layout] + '・サブ映像：' + a.name;
+        tile.setAttribute('aria-label', tile.title);
+        tile.setAttribute('aria-pressed', sel === c.id);
+        tile.append(makeEl('span', '', a.name));
+        tile.onclick = ()=>pickClip(c);
+        return tile;
+    }) : []);
     const a = assets.get(p.music);
     $('musicLane').replaceChildren();
     if (a && d) {
@@ -2196,6 +2627,43 @@ function renderTracks() {
     } else $('musicLane').append(makeEl('span', 'laneHint', a ? a.name : 'BGMなし'));
     $('clipCount').textContent = p.clips.length + ' カット';
     updateTime();
+}
+function setTimelineZoom(value) {
+    const scroller = $('scroller'), x = pos * scalePx - scroller.scrollLeft;
+    const anchor = x >= 0 && x <= scroller.clientWidth ? x : scroller.clientWidth / 2;
+    timelineZoom = value;
+    renderTracks();
+    scroller.scrollLeft = pos * scalePx - anchor;
+}
+$('zoomIn').onclick = ()=>setTimelineZoom(timelineZoom * 2);
+$('zoomOut').onclick = ()=>setTimelineZoom(Math.max(1, timelineZoom / 2));
+$('zoomFit').onclick = ()=>setTimelineZoom(1);
+function renderComposition(c) {
+    const source = assets.get(c.overlay), active = c.layout !== 'single';
+    const options = p.media.filter((id)=>visualAsset(assets.get(id))).map((id)=>new Option(assets.get(id).name, id));
+    $('overlayAsset').replaceChildren(new Option('なし', ''), ...options);
+    $('overlayAsset').value = c.overlay || '';
+    $('overlayIn').value = ceil2(c.overlayIn);
+    $('overlayIn').max = source?.duration ?? 0;
+    for (const key of [
+        'layout',
+        'fit',
+        'corner',
+        'captionSize',
+        'captionColor'
+    ])$(key).value = c[key];
+    for (const key of [
+        'fadeIn',
+        'fadeOut'
+    ]){
+        $(key).value = ceil2(c[key]);
+        $(key).max = dur(c) / 2;
+    }
+    $('overlayControls').hidden = !active;
+    $('offsetField').hidden = !source || source.type === 'image';
+    $('cornerField').hidden = c.layout !== 'pip';
+    $('overlayHint').textContent = source ? source.type === 'video' ? 'サブ映像は無音です。末尾は静止します。' : '' : '素材を選ぶか、＋でファイルを読み込めます。';
+    $('overlayHint').hidden = !$('overlayHint').textContent;
 }
 function render() {
     const c = clip();
@@ -2229,7 +2697,7 @@ function render() {
                 sel = c.id;
             });
         r.append(e);
-        if (!p.clips.some((c)=>c.asset === id)) {
+        if (!p.clips.some((c)=>c.asset === id || c.overlay === id)) {
             const rm = makeEl('button', 'flat iBtn');
             rm.title = '素材一覧から外す：' + a.name;
             rm.setAttribute('aria-label', rm.title);
@@ -2244,6 +2712,7 @@ function render() {
     $('noProps').hidden = !!c;
     $('props').hidden = !c;
     if (c) {
+        renderComposition(c);
         const a = assets.get(c.asset);
         $('propName').textContent = a.name;
         $('videoTrim').hidden = a.type === 'image';
@@ -2269,6 +2738,10 @@ function render() {
     refreshControls();
     preview();
 }
+function shiftOverlayStart(c, delta) {
+    const source = assets.get(c.overlay);
+    if (source && source.type !== 'image') c.overlayIn = boundedSeconds(c.overlayIn + delta, source.duration);
+}
 function doSplit() {
     const part = locate(pos);
     if (!part || part.local < .04 || dur(part.c) - part.local < .04) return;
@@ -2276,13 +2749,31 @@ function doSplit() {
         const { c, local } = part, second = {
             ...c,
             id: uid(),
-            in: c.in + local
+            in: c.in + local,
+            fadeIn: 0
         };
+        shiftOverlayStart(second, local);
         c.out = second.in;
+        c.fadeOut = 0;
+        clampFades(c);
+        clampFades(second);
         p.clips.splice(p.clips.indexOf(c) + 1, 0, second);
         sel = second.id;
     });
     notify('再生位置で分割しました');
+}
+function duplicateClip() {
+    const c = clip();
+    if (!c) return;
+    edit(()=>{
+        const copy = {
+            ...c,
+            id: uid()
+        };
+        p.clips.splice(p.clips.indexOf(c) + 1, 0, copy);
+        sel = copy.id;
+        pos = startOf(sel);
+    });
 }
 function removeClip() {
     if (!clip()) return;
@@ -2325,8 +2816,12 @@ function changeTrim(which) {
         return;
     }
     edit(()=>{
-        if (which === 'clipIn') c.in = limit(v, low, high);
-        else c.out = which === 'length' ? c.in + limit(v, low, high) : limit(v, low, high);
+        if (which === 'clipIn') {
+            const next = limit(v, low, high);
+            shiftOverlayStart(c, next - c.in);
+            c.in = next;
+        } else c.out = which === 'length' ? c.in + limit(v, low, high) : limit(v, low, high);
+        clampFades(c);
         pos = startOf(sel);
     });
 }
@@ -2341,9 +2836,61 @@ $('title').onchange = ()=>{
     const val = $('title').value;
     if (clip() && val !== clip().title) edit(()=>clip().title = val);
 };
-$('titlePos').onchange = ()=>{
-    const val = $('titlePos').value;
-    edit(()=>clip().titlePos = val);
+for (const key of [
+    'titlePos',
+    'layout',
+    'corner',
+    'fit',
+    'captionSize',
+    'captionColor'
+]){
+    $(key).onchange = ()=>{
+        const val = $(key).value;
+        if (clip() && val !== clip()[key]) edit(()=>clip()[key] = val);
+    };
+}
+$('overlayAsset').onchange = ()=>{
+    const id = $('overlayAsset').value;
+    if (clip()) edit(()=>setOverlay(clip(), id));
+};
+for (const key of [
+    'overlayIn',
+    'fadeIn',
+    'fadeOut'
+]){
+    $(key).onchange = ()=>{
+        const c = clip(), v = $(key).valueAsNumber;
+        if (!c || !Number.isFinite(v)) {
+            render();
+            return;
+        }
+        const max = key === 'overlayIn' ? assets.get(c.overlay)?.duration ?? 0 : dur(c) / 2;
+        const bounded = boundedSeconds(v, max);
+        if (bounded !== v) notify('入力できる範囲：0 〜 ' + ceil2(max) + ' 秒');
+        if (c[key] !== bounded) edit(()=>c[key] = bounded);
+        else render();
+    };
+}
+$('snapshotPng').onclick = async ()=>{
+    if (job || busy || !p.clips.length) return;
+    stopRun();
+    const timestamp = Math.round(pos * 1000);
+    busy = true;
+    refreshControls();
+    try {
+        const blob = await snapshotPng(), url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url;
+        link.download = 'koma-' + timestamp + 'ms.png';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+        notify('静止画を保存できません：' + e.message);
+    } finally{
+        busy = false;
+        refreshControls();
+    }
 };
 $('volume').oninput = ()=>$('vOut').value = $('volume').value + '%';
 $('volume').onchange = ()=>{
@@ -2377,7 +2924,6 @@ $('demo').onclick = ()=>{
         sel = p.clips[0].id;
         pos = 0;
     });
-    saveProject(items);
 };
 $('addFiles').onclick = $('firstAdd').onclick = ()=>$('visualFile').click();
 $('visualFile').onchange = (e)=>{
@@ -2390,10 +2936,18 @@ $('addMusic').onclick = ()=>$('musicFile').click();
 $('musicFile').onchange = (e)=>{
     importFiles([
         ...e.target.files
-    ].slice(0, 1), true);
+    ], 'music');
     e.target.value = '';
 };
 $('removeMusic').onclick = ()=>edit(()=>p.music = null);
+$('addOverlay').onclick = ()=>$('overlayFile').click();
+$('overlayFile').onchange = (e)=>{
+    importFiles([
+        ...e.target.files
+    ], 'overlay');
+    e.target.value = '';
+};
+$('duplicate').onclick = duplicateClip;
 $('mediaTab').onclick = ()=>setTab('media');
 $('propsTab').onclick = ()=>setTab('props');
 $('fresh').onclick = ()=>{
@@ -2407,6 +2961,7 @@ $('fresh').onclick = ()=>{
         };
         sel = null;
         pos = 0;
+        timelineZoom = 1;
         setTab('media');
     });
     notify('新規プロジェクトを開きました。「元に戻す」で復元できます');
@@ -2424,6 +2979,7 @@ $('right').onclick = ()=>reorder(1);
 for (const id of [
     'ruler',
     'musicLane',
+    'overlayLane',
     'clips'
 ])$(id).onclick = (e)=>{
     if (e.target.closest('button')) return;
@@ -2491,6 +3047,52 @@ new ResizeObserver(()=>{
 setResolution(540);
 refreshControls();
 boot();
+function srtTime(milliseconds) {
+    const hours = Math.floor(milliseconds / 3600000);
+    const minutes = Math.floor(milliseconds / 60000) % 60;
+    const seconds = Math.floor(milliseconds / 1000) % 60;
+    return [
+        hours,
+        minutes,
+        seconds
+    ].map((n)=>String(n).padStart(2, '0')).join(':') + ',' + String(milliseconds % 1000).padStart(3, '0');
+}
+function timelineSubtitles(clips) {
+    const cues = [];
+    let position = 0;
+    for (const clip of clips){
+        const start = Math.round(position * 1000);
+        position += dur(clip);
+        const end = Math.round(position * 1000);
+        const text = (clip.title || '').split(/\r\n?|\n/).map((line)=>line.trim()).filter(Boolean).join('\n');
+        if (!text || end <= start) continue;
+        const last = cues[cues.length - 1];
+        if (last && last.end === start && last.text === text) last.end = end;
+        else cues.push({
+            start,
+            end,
+            text
+        });
+    }
+    return cues.map(({ start, end, text }, i)=>i + 1 + '\n' + srtTime(start) + ' --> ' + srtTime(end) + '\n' + text + '\n\n').join('');
+}
+$('exportSrt').addEventListener('click', ()=>{
+    const subtitles = timelineSubtitles(p.clips);
+    if (!subtitles) return notify('テロップを入力したクリップがありません。');
+    const blob = new Blob([
+        subtitles
+    ], {
+        type: 'application/x-subrip;charset=utf-8'
+    });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    const name = $('fileName').value.trim().replace(/\.(mp4|webm|srt)$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+    link.download = (name || 'koma-movie') + '.srt';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href), 60000);
+});
 </script>
 </body>
 </html>

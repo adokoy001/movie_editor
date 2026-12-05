@@ -13,10 +13,18 @@ import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from editor import (FPS, RATIOS, Cancelled, EditorError, Project, binary, load_project,
-                    new_clip, probe, render, same_file, save_project, still_frame)
+                    new_clip, probe, render, same_file, save_frame, save_project, still_frame)
+from subtitles import export_srt
+
+
+LAYOUTS = {"single": "主素材のみ", "splitH": "左右に並べる", "splitV": "上下に並べる", "pip": "ワイプ"}
+CORNERS = {"tl": "左上", "tr": "右上", "bl": "左下", "br": "右下"}
+FITS = {"contain": "全体を表示", "cover": "枠いっぱいに表示"}
+CAPTION_SIZES = {"small": "小", "normal": "標準", "large": "大"}
+CHOICES = {"layout": LAYOUTS, "corner": CORNERS, "fit": FITS, "caption_size": CAPTION_SIZES}
 
 
 def display_time(frame: int) -> str:
@@ -34,7 +42,7 @@ class Studio:
         self.events = queue.Queue()
         self.thumbs = ThreadPoolExecutor(max_workers=1)
         self.thumb_future = self.debounce = None
-        self.thumb_id = 0
+        self.thumb_id = self.preview_edge = 0
         self.worker = self.stop = None
         self.closing = False
         self.preview_dir = tempfile.TemporaryDirectory(prefix="koma-preview-", ignore_cleanup_errors=True)
@@ -46,7 +54,7 @@ class Studio:
         self.build()
         self.refresh()
         root.protocol("WM_DELETE_WINDOW", self.close)
-        root.after(60, self.receive)
+        self.receive_id = root.after(60, self.receive)
         try:
             binary("ffmpeg")
             binary("ffprobe")
@@ -58,7 +66,9 @@ class Studio:
         menu = tk.Menu(root)
         file_menu = tk.Menu(menu, tearoff=False)
         for text, fn in (("新規", self.new), ("開く…", self.open), ("保存", self.save),
-                         ("名前を付けて保存…", lambda: self.save(True)), ("動画を書き出す…", self.export)):
+                         ("名前を付けて保存…", lambda: self.save(True)), ("現在のフレームをPNG保存…", self.snapshot),
+                         ("字幕を書き出す（SRT）…", self.save_subtitles),
+                         ("動画を書き出す…", self.export)):
             file_menu.add_command(label=text, command=lambda cb=fn: self.action(cb))
         menu.add_cascade(label="ファイル", menu=file_menu)
         root.configure(menu=menu)
@@ -69,14 +79,16 @@ class Studio:
         self.clock = tk.StringVar()
         self.name = tk.StringVar()
         self.music_name = tk.StringVar()
-        self.values = {k: tk.StringVar() for k in ("start", "end", "volume", "caption")}
+        self.overlay_name = tk.StringVar()
+        self.values = {k: tk.StringVar() for k in ("start", "end", "volume", "caption", "overlay_in",
+                                                    "fade_in", "fade_out", "caption_color", *CHOICES)}
         self.body = ttk.Frame(root, padding=12)
         self.body.pack(expand=True, fill="both")
         head = ttk.Frame(self.body)
         head.pack(fill="x", pady=(0, 8))
         ttk.Label(head, text="KOMA", font=("TkDefaultFont", 20, "bold")).pack(side="left")
         ttk.Label(head, text="動画編集室  /  Desktop").pack(side="left", padx=9)
-        for text, callback in (("書き出し", self.export), ("保存", self.save), ("開く", self.open),
+        for text, callback in (("書き出し", self.export), ("PNG保存", self.snapshot), ("保存", self.save), ("開く", self.open),
                                ("新規", self.new)):
             self.button(head, text, callback).pack(side="right", padx=2)
 
@@ -86,9 +98,12 @@ class Studio:
         props = ttk.Frame(panes, padding=7)
         panes.add(monitor, weight=3)
         panes.add(props, weight=1)
-        self.picture = tk.Label(monitor, bg="#151b17", fg="#d4dfce",
+        viewport = ttk.Frame(monitor, width=320, height=170)
+        viewport.pack(expand=True, fill="both")
+        self.picture = tk.Label(viewport, bg="#151b17", fg="#d4dfce",
                                 text="素材を追加するとここに映像が表示されます")
-        self.picture.pack(expand=True, fill="both")
+        self.picture.place(relwidth=1, relheight=1)
+        self.picture.bind("<Configure>", self.resize_monitor)
         transport = ttk.Frame(monitor)
         transport.pack(fill="x", pady=5)
         self.button(transport, "◀ 1コマ", lambda: self.seek(self.cursor - 1)).pack(side="left")
@@ -100,17 +115,49 @@ class Studio:
 
         ttk.Label(props, text="クリップ設定", font=("TkDefaultFont", 12, "bold")).pack(anchor="w")
         ttk.Label(props, textvariable=self.name, wraplength=235).pack(anchor="w", pady=(3, 7))
-        form = ttk.Frame(props)
-        form.pack(fill="x")
+        inspector = ttk.Notebook(props)
+        inspector.pack(fill="x")
         self.entries = {}
+        def tab(title):
+            page = ttk.Frame(inspector, padding=6)
+            page.columnconfigure(1, weight=1)
+            inspector.add(page, text=title)
+            return page
+
+        def field(page, row, key, label):
+            ttk.Label(page, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            if key in CHOICES:
+                widget = ttk.Combobox(page, textvariable=self.values[key], width=13, state="readonly",
+                                      values=tuple(CHOICES[key].values()))
+                widget.bind("<<ComboboxSelected>>", lambda _e: self.action(self.commit_fields))
+            else:
+                widget = ttk.Entry(page, textvariable=self.values[key], width=14)
+                widget.bind("<Return>", lambda _e: self.action(self.commit_fields))
+            widget.grid(row=row, column=1, sticky="ew", padx=(5, 0))
+            self.entries[key] = widget
+
+        cut = tab("カット")
         for row, (key, label) in enumerate((("start", "開始（秒）"), ("end", "終了（秒）"),
-                                            ("volume", "元の音量（%）"), ("caption", "テロップ"))):
-            ttk.Label(form, text=label).grid(row=row, column=0, sticky="w", pady=2)
-            e = ttk.Entry(form, textvariable=self.values[key], width=14)
-            e.grid(row=row, column=1, sticky="ew", padx=(5, 0))
-            e.bind("<Return>", lambda _e: self.action(self.commit_fields))
-            self.entries[key] = e
-        form.columnconfigure(1, weight=1)
+                ("volume", "元の音量（%）"), ("fade_in", "フェードイン（秒）"), ("fade_out", "フェードアウト（秒）"))):
+            field(cut, row, key, label)
+        composite = tab("合成")
+        overlay_tools = ttk.Frame(composite)
+        overlay_tools.grid(row=0, column=0, columnspan=2, sticky="w")
+        self.pick_overlay = self.button(overlay_tools, "副素材を選ぶ", self.add_overlay)
+        self.pick_overlay.pack(side="left")
+        self.clear_overlay = self.button(overlay_tools, "外す", self.remove_overlay)
+        self.clear_overlay.pack(side="left", padx=4)
+        ttk.Label(composite, textvariable=self.overlay_name, width=23, anchor="w").grid(
+            row=1, column=0, columnspan=2, sticky="ew", pady=(3, 2))
+        for row, (key, label) in enumerate((("layout", "画面配置"), ("overlay_in", "副素材の開始（秒）"),
+                                           ("corner", "ワイプ位置"), ("fit", "枠への合わせ方")), start=2):
+            field(composite, row, key, label)
+        captions = tab("テロップ")
+        for row, (key, label) in enumerate((("caption", "文字"), ("caption_size", "大きさ"),
+                                           ("caption_color", "文字色（#RRGGBB）"))):
+            field(captions, row, key, label)
+        self.choose_color = self.button(captions, "文字色を選ぶ", self.pick_color)
+        self.choose_color.grid(row=3, column=1, sticky="e", pady=4)
         self.button(props, "設定を反映", self.commit_fields).pack(anchor="e", pady=5)
         options = ttk.Frame(props)
         options.pack(fill="x", pady=(8, 3))
@@ -126,16 +173,18 @@ class Studio:
 
         tools = ttk.Frame(self.body)
         tools.pack(fill="x", pady=(8, 3))
-        for text, callback in (("＋ 動画・画像", self.add), ("分割", self.split),
+        for text, callback in (("＋ 動画・画像", self.add), ("分割", self.split), ("複製", self.duplicate),
                                ("前へ", lambda: self.move(-1)), ("後へ", lambda: self.move(1)),
                                ("削除", self.delete), ("元に戻す", lambda: self.undo(False)),
                                ("やり直す", lambda: self.undo(True))):
-            self.button(tools, text, callback).pack(side="left", padx=(0, 3))
+            btn = self.button(tools, text, callback)
+            btn.configure(width=max(6, len(text) * 2 + 1))
+            btn.pack(side="left", padx=(0, 3))
         table = ttk.Frame(self.body)
         table.pack(fill="x")
-        self.track = ttk.Treeview(table, show="headings", columns=("name", "start", "length", "caption"),
+        self.track = ttk.Treeview(table, show="headings", columns=("name", "layout", "start", "length", "caption"),
                                   height=5, selectmode="browse")
-        for key, label, width in (("name", "素材", 235), ("start", "開始位置", 95),
+        for key, label, width in (("name", "主素材", 175), ("layout", "画面配置", 100), ("start", "開始位置", 95),
                                   ("length", "長さ", 90), ("caption", "テロップ", 200)):
             self.track.heading(key, text=label)
             self.track.column(key, width=width, minwidth=60, stretch=key in ("name", "caption"))
@@ -204,7 +253,7 @@ class Studio:
         self.track.delete(*self.track.get_children())
         total = 0
         for i, c in enumerate(p.clips):
-            self.track.insert("", "end", iid=str(i), values=(c.path.name, display_time(total),
+            self.track.insert("", "end", iid=str(i), values=(c.path.name, LAYOUTS[c.layout], display_time(total),
                               display_time(c.frames), c.caption))
             total += c.frames
         if self.index >= 0:
@@ -219,10 +268,27 @@ class Studio:
     def fill_fields(self):
         c = self.project.clips[self.index] if self.index >= 0 else None
         self.name.set(c.path.name if c else "クリップを選択してください")
-        for key, value in zip(self.entries, (f"{c.start/FPS:.3f}", f"{c.end/FPS:.3f}",
-                                             str(c.volume), c.caption) if c else ("", "", "", "")):
+        self.overlay_name.set(f"副素材（無音）：{c.overlay.name}" if c and c.overlay else "副素材なし")
+        self.pick_overlay.configure(state="normal" if c else "disabled")
+        self.clear_overlay.configure(state="normal" if c and c.overlay else "disabled")
+        self.choose_color.configure(state="normal" if c else "disabled")
+        for key, entry in self.entries.items():
+            enabled = bool(c)
+            value = getattr(c, key) if c else ""
+            if c:
+                if key in ("start", "end", "overlay_in", "fade_in", "fade_out"):
+                    value = f"{value / FPS:.3f}"
+                elif key in CHOICES:
+                    value = CHOICES[key][value]
+                if key == "layout":
+                    enabled = bool(c.overlay)
+                elif key == "overlay_in":
+                    enabled = bool(c.overlay and c.layout != "single")
+                elif key == "corner":
+                    enabled = bool(c.overlay and c.layout == "pip")
             self.values[key].set(value)
-            self.entries[key].configure(state="normal" if c else "disabled")
+            state = "readonly" if key in CHOICES else "normal"
+            entry.configure(state=state if enabled else "disabled")
 
     def commit_fields(self, refresh=True):
         try:
@@ -234,21 +300,64 @@ class Studio:
                 c = p.clips[self.index]
                 if self.values["caption"].get() != c.caption and len(self.values["caption"].get()) > 160:
                     raise EditorError("テロップは160文字までです。")
-                updated = replace(c, start=round(float(self.values["start"].get()) * FPS),
-                                  end=round(float(self.values["end"].get()) * FPS),
-                                  volume=int(self.values["volume"].get()), caption=self.values["caption"].get())
-                if not 0 <= updated.start < updated.end:
+                times = {key: round(float(self.values[key].get()) * FPS)
+                         for key in ("start", "end", "overlay_in", "fade_in", "fade_out")}
+                if not 0 <= times["start"] < times["end"]:
                     raise EditorError("開始から終了までを1コマ以上にしてください。")
-                if not updated.still and updated != c and updated.end > self.inspect(updated.path).frames:
+                if min(times["fade_in"], times["fade_out"], times["overlay_in"]) < 0:
+                    raise EditorError("フェード時間と副素材の開始位置は0秒以上にしてください。")
+                half = (times["end"] - times["start"]) // 2
+                for key in ("fade_in", "fade_out"):
+                    times[key] = min(times[key], half)
+                choices = {key: next(code for code, label in labels.items() if label == self.values[key].get())
+                           for key, labels in CHOICES.items()}
+                updated = replace(c, **times, **choices, volume=int(self.values["volume"].get()),
+                                  caption=self.values["caption"].get(), caption_color=self.values["caption_color"].get().lower())
+                if not updated.still and updated.end != c.end and updated.end > self.inspect(updated.path).frames:
                     raise EditorError("終了位置が素材の長さを超えています。")
                 p = replace(p, clips=p.clips[:self.index] + (updated,) + p.clips[self.index + 1:])
             p.check()
         except (ValueError, OverflowError):
             raise EditorError("時刻には秒数、音量には0〜100の整数を入力してください。") from None
+        except StopIteration:
+            raise EditorError("クリップ設定の選択肢を選び直してください。") from None
         if p != self.project:
             self.remember(p)
             if refresh:
                 self.refresh()
+        elif refresh:
+            self.fill_fields()
+
+    def add_overlay(self):
+        if self.index < 0:
+            return
+        self.commit_fields()
+        file = filedialog.askopenfilename(parent=self.root, title="副素材の動画・画像を選択")
+        if not file:
+            return
+        path = Path(file).resolve()
+        new_clip(path, self.inspect(path))
+        c = self.project.clips[self.index]
+        updated = replace(c, overlay=path, overlay_in=0, layout="splitH" if c.layout == "single" else c.layout)
+        self.set_selected(updated)
+
+    def remove_overlay(self):
+        if self.index >= 0:
+            self.commit_fields()
+            self.set_selected(replace(self.project.clips[self.index], overlay=None, overlay_in=0, layout="single"))
+
+    def set_selected(self, clip):
+        clips = self.project.clips
+        self.remember(replace(self.project, clips=(*clips[:self.index], clip, *clips[self.index + 1:])))
+        self.refresh()
+
+    def pick_color(self):
+        if self.index >= 0:
+            c = self.project.clips[self.index]
+            _, color = colorchooser.askcolor(color=c.caption_color, title="テロップの文字色", parent=self.root)
+            if color:
+                self.values["caption_color"].set(color)
+                self.commit_fields()
 
     def inspect(self, path):
         if path not in self.info:
@@ -307,6 +416,16 @@ class Studio:
     def update_clock(self):
         self.clock.set(display_time(self.cursor) + " / " + display_time(self.project.frames))
 
+    def monitor_edge(self):
+        x, y = RATIOS[self.project.ratio]
+        w, h = self.picture.winfo_width() - 4, self.picture.winfo_height() - 4
+        edge = min(w / x, h / y) * min(x, y)
+        return max(32, min(480, 2 * int(edge / 2)))
+
+    def resize_monitor(self, _event):
+        if self.project.clips and self.monitor_edge() != self.preview_edge:
+            self.queue_frame()
+
     def queue_frame(self):
         self.thumb_id += 1
         if self.debounce:
@@ -320,10 +439,11 @@ class Studio:
             return
         i, offset = self.project.at(self.cursor)
         c, ratio, token = self.project.clips[i], self.project.ratio, self.thumb_id
+        edge = self.preview_edge = self.monitor_edge()
         info = self.info.get(c.path)
         def read():
             try:
-                data = still_frame(c, info or probe(c.path), ratio, offset)
+                data = still_frame(c, info or probe(c.path), ratio, offset, edge=edge)
                 self.events.put(("thumb", token, data))
             except Exception as e:
                 self.events.put(("thumb-error", token, str(e)))
@@ -371,6 +491,12 @@ class Studio:
         i = self.index
         if i >= 0:
             self.change_clips(self.project.clips[:i] + self.project.clips[i + 1:], i)
+
+    def duplicate(self):
+        self.commit_fields()
+        clips, i = self.project.clips, self.index
+        if i >= 0:
+            self.change_clips((*clips[:i + 1], clips[i], *clips[i + 1:]), i + 1)
 
     def split(self):
         self.commit_fields()
@@ -425,12 +551,19 @@ class Studio:
         result = messagebox.askyesnocancel("変更を保存", "現在のプロジェクトを保存しますか？", parent=self.root)
         return result is False or (result is True and self.save())
 
-    def reset(self, p, path):
+    def reset(self, p, path, *, saved=None):
         self.history.clear()
         self.future.clear()
         self.info.clear()
+        if self.preview_cache:
+            try:
+                self.preview_cache[1].unlink(missing_ok=True)
+            except OSError:
+                pass
+        self.preview_cache = None
         self.index, self.cursor = 0, 0
-        self.saved = self.project = p
+        self.saved = p if saved is None else saved
+        self.project = p
         self.path = path
         self.refresh()
 
@@ -448,31 +581,72 @@ class Studio:
         path = Path(file)
         original = load_project(path)
         replacements = {}
-        paths = [c.path for c in original.clips] + ([original.music] if original.music else [])
+        paths = [c.path for c in original.clips]
+        paths.extend(c.overlay for c in original.clips if c.overlay)
+        if original.music:
+            paths.append(original.music)
         for missing in dict.fromkeys(paths):
             if not missing.is_file():
                 found = filedialog.askopenfilename(parent=self.root, title="素材を再指定：" + missing.name)
                 if not found:
                     return
                 replacements[missing] = Path(found).resolve()
-        self.reset(original, path)
         if replacements:
-            self.project = replace(original, clips=tuple(replace(c, path=replacements.get(c.path, c.path))
-                                   for c in original.clips), music=replacements.get(original.music, original.music))
-            self.refresh()
+            clips = []
+            for c in original.clips:
+                if c.path in replacements:
+                    asset = replacements[c.path]
+                    visual = new_clip(asset, self.inspect(asset))
+                    if visual.still != c.still or (not c.still and visual.end < c.end):
+                        raise EditorError("カットと種類・長さが合う素材を選んでください：" + asset.name)
+                if c.overlay in replacements:
+                    asset = replacements[c.overlay]
+                    new_clip(asset, self.inspect(asset))
+                clips.append(replace(c, path=replacements.get(c.path, c.path),
+                                     overlay=replacements.get(c.overlay, c.overlay)))
+            music = replacements.get(original.music, original.music)
+            if original.music in replacements and self.inspect(music).audio is None:
+                raise EditorError("BGMには音声を含む素材を選んでください。")
+            updated = replace(original, clips=tuple(clips), music=music)
+            self.reset(updated, path, saved=original)
             self.status.set("素材を再指定しました。保存すると参照先を更新します。")
+        else:
+            self.reset(original, path)
+
+    def output_path(self, title, name, suffix, filetype):
+        file = filedialog.asksaveasfilename(parent=self.root, title=title, initialfile=name,
+                                            defaultextension=suffix, filetypes=[(filetype, "*" + suffix)])
+        if not file:
+            return None
+        path = Path(file)
+        if self.path and same_file(self.path, path):
+            raise EditorError("プロジェクトとは別の出力先を選んでください。")
+        return path
+
+    def snapshot(self):
+        self.commit_fields()
+        if not self.project.frames:
+            raise EditorError("動画または画像を追加してください。")
+        path = self.output_path("現在のフレームをPNGで保存", f"koma-frame-{self.cursor:06d}.png", ".png", "PNG")
+        if path:
+            self.start_job(path, int(self.quality.get()), "png")
+
+    def save_subtitles(self):
+        self.commit_fields()
+        if not any(c.caption.strip() for c in self.project.clips):
+            raise EditorError("テロップを入力してから字幕を書き出してください。")
+        path = self.output_path("字幕を書き出す", "koma.srt", ".srt", "SubRip")
+        if path:
+            export_srt(self.project, path)
+            self.status.set("字幕を書き出しました：" + str(path))
 
     def export(self):
         self.commit_fields()
         if not self.project.frames:
             raise EditorError("動画または画像を追加してください。")
-        file = filedialog.asksaveasfilename(parent=self.root, title="MP4に書き出す", defaultextension=".mp4",
-                                            filetypes=[("MP4 video", "*.mp4")])
-        if file:
-            path = Path(file)
-            if self.path and same_file(self.path, path):
-                raise EditorError("プロジェクトとは別の出力先を選んでください。")
-            self.start_job(path, int(self.quality.get()), False)
+        path = self.output_path("MP4に書き出す", "koma.mp4", ".mp4", "MP4 video")
+        if path:
+            self.start_job(path, int(self.quality.get()), "video")
 
     def play(self):
         self.commit_fields()
@@ -483,7 +657,7 @@ class Studio:
             return
         self.preview_number += 1
         path = Path(self.preview_dir.name) / f"preview-{self.preview_number}.mp4"
-        self.start_job(path, 360, True)
+        self.start_job(path, 360, "preview")
 
     def open_player(self, path):
         if self.player and self.player.poll() is None:
@@ -499,16 +673,20 @@ class Studio:
         else:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
 
-    def start_job(self, path, edge, preview):
-        self.stop = threading.Event()
-        stop, project = self.stop, self.project
-        self.abort.configure(state="normal")
+    def start_job(self, path, edge, kind):
+        self.stop = None if kind == "png" else threading.Event()
+        stop, project, frame = self.stop, self.project, self.cursor
+        self.abort.configure(state="normal" if stop else "disabled")
         self.bar["value"] = 0
-        self.status.set("音付きプレビューを準備中…" if preview else "書き出しを準備中…")
+        self.status.set({"preview": "音付きプレビューを準備中…", "png": "PNGを保存中…",
+                         "video": "書き出しを準備中…"}[kind])
         def run():
             try:
-                render(project, path, edge, stop, lambda f, label: self.events.put(("progress", f, label)))
-                self.events.put(("done", path, preview, project))
+                if kind == "png":
+                    save_frame(project, frame, path, edge)
+                else:
+                    render(project, path, edge, stop, lambda f, label: self.events.put(("progress", f, label)))
+                self.events.put(("done", path, kind, project))
             except Exception as e:
                 self.events.put(("failed", str(e), isinstance(e, Cancelled)))
         self.worker = threading.Thread(target=run, daemon=True)
@@ -520,6 +698,7 @@ class Studio:
             self.status.set("中止しています…")
 
     def receive(self):
+        self.receive_id = None
         try:
             while True:
                 kind, *args = self.events.get_nowait()
@@ -538,12 +717,15 @@ class Studio:
                     self.worker = self.stop = None
                     self.abort.configure(state="disabled")
                     if self.closing:
+                        if kind == "failed" and not args[1]:
+                            messagebox.showerror("KOMA Desktop", args[0], parent=self.root)
                         self.dispose()
                         return
                     if kind == "done":
-                        path, preview, project = args
-                        self.status.set("プレビューの準備ができました。" if preview else "書き出しました：" + str(path))
-                        if preview:
+                        path, job_kind, project = args
+                        self.bar["value"] = 100
+                        self.status.set("プレビューの準備ができました。" if job_kind == "preview" else "書き出しました：" + str(path))
+                        if job_kind == "preview":
                             old = self.preview_cache
                             self.preview_cache = (project, path)
                             self.action(lambda: self.open_player(path))
@@ -559,12 +741,13 @@ class Studio:
                             messagebox.showerror("KOMA Desktop", args[0], parent=self.root)
         except queue.Empty:
             pass
-        self.root.after(60, self.receive)
+        self.receive_id = self.root.after(60, self.receive)
 
     def close(self):
         if self.closing:
             return
-        if self.worker and not messagebox.askyesno("処理を中止", "進行中の処理を中止して閉じますか？", parent=self.root):
+        if self.worker and self.stop and not messagebox.askyesno(
+                "処理を中止", "進行中の処理を中止して閉じますか？", parent=self.root):
             return
         try:
             if not self.can_replace():
@@ -574,11 +757,16 @@ class Studio:
             return
         if self.worker:
             self.closing = True
-            self.cancel()
+            if self.stop:
+                self.cancel()
+            else:
+                self.status.set("PNGの保存が終わり次第、閉じます。")
         else:
             self.dispose()
 
     def dispose(self):
+        if self.receive_id:
+            self.root.after_cancel(self.receive_id)
         if self.debounce:
             self.root.after_cancel(self.debounce)
         self.thumbs.shutdown(wait=False, cancel_futures=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -42,15 +43,43 @@ class Clip:
     end: int
     volume: int = 100
     caption: str = ""
+    overlay: Path | None = None
+    overlay_in: int = 0
+    layout: str = "single"
+    corner: str = "br"
+    fit: str = "contain"
+    fade_in: int = 0
+    fade_out: int = 0
+    caption_size: str = "normal"
+    caption_color: str = "#ffffff"
 
     @property
     def frames(self) -> int:
         return self.end - self.start
 
+    @property
+    def active_overlay(self) -> Path | None:
+        return self.overlay if self.layout != "single" else None
+
+    @property
+    def fades(self) -> tuple[int, int]:
+        half = self.frames // 2
+        return min(self.fade_in, half), min(self.fade_out, half)
+
     def check(self) -> None:
         integer(self.start, 0, 2**31 - 2)
         integer(self.end, self.start + 1, 2**31 - 1)
         integer(self.volume, 0, 100)
+        for frames in (self.overlay_in, self.fade_in, self.fade_out):
+            integer(frames, 0, 2**31 - 1)
+        if (self.layout not in ("single", "splitH", "splitV", "pip")
+                or self.corner not in ("tl", "tr", "bl", "br")
+                or self.fit not in ("contain", "cover")
+                or self.caption_size not in ("small", "normal", "large")
+                or not isinstance(self.caption_color, str)
+                or not re.fullmatch("#[0-9a-fA-F]{6}", self.caption_color)
+                or (self.overlay is not None and not isinstance(self.overlay, Path))):
+            raise EditorError("画面合成またはテロップの設定を読み取れません。")
         if type(self.still) is not bool or not isinstance(self.caption, str) or len(self.caption) > 160:
             raise EditorError("クリップ設定を読み取れません。")
 
@@ -78,8 +107,11 @@ class Project:
         if not 0 < local_frame < c.frames:
             raise EditorError("カットの途中に再生位置を移動してください。")
         mid = c.start + local_frame
-        return replace(self, clips=(*self.clips[:index], replace(c, end=mid),
-                                    replace(c, start=mid), *self.clips[index + 1:]))
+        left = replace(c, end=mid, fade_in=min(c.fade_in, local_frame // 2), fade_out=0)
+        overlay_in = min(2**31 - 1, c.overlay_in + local_frame) if c.overlay else 0
+        right = replace(c, start=mid, overlay_in=overlay_in, fade_in=0,
+                        fade_out=min(c.fade_out, (c.frames - local_frame) // 2))
+        return replace(self, clips=(*self.clips[:index], left, right, *self.clips[index + 1:]))
 
     def at(self, frame: int) -> tuple[int, int]:
         for i, c in enumerate(self.clips):
@@ -100,6 +132,7 @@ def same_file(a: Path, b: Path) -> bool:
 
 def ensure_output(path: Path, project: Project) -> None:
     media = [c.path for c in project.clips]
+    media.extend(c.overlay for c in project.clips if c.overlay)
     if project.music:
         media.append(project.music)
     if any(same_file(path, p) for p in media):
@@ -116,11 +149,16 @@ def save_project(path: Path, project: Project) -> None:
         except ValueError:  # Different Windows drives.
             return str(p.resolve())
 
-    data = {"format": "koma-desktop", "version": 1, "fps": FPS, "ratio": project.ratio,
+    data = {"format": "koma-desktop", "version": 2, "fps": FPS, "ratio": project.ratio,
             "music": relative(project.music) if project.music else None,
             "music_volume": project.music_volume, "clips": [
                 {"file": relative(c.path), "still": c.still, "in": c.start, "out": c.end,
-                 "volume": c.volume, "caption": c.caption} for c in project.clips]}
+                 "volume": c.volume, "caption": c.caption,
+                 "overlay": relative(c.overlay) if c.overlay else None,
+                 "overlay_in": c.overlay_in, "layout": c.layout, "corner": c.corner,
+                 "fit": c.fit, "fade_in": c.fade_in, "fade_out": c.fade_out,
+                 "caption_size": c.caption_size, "caption_color": c.caption_color}
+                for c in project.clips]}
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
         tmp = Path(f.name)
         try:
@@ -146,10 +184,16 @@ def load_project(path: Path) -> Project:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-        if (data["format"], data["version"], data["fps"]) != ("koma-desktop", 1, FPS):
+        if (data["format"] != "koma-desktop" or data["version"] not in (1, 2)
+                or data["fps"] != FPS):
             raise EditorError("対応していないプロジェクト形式です。")
         clips = tuple(Clip(media(c["file"]), c["still"], c["in"], c["out"], c["volume"],
-                           c["caption"]) for c in data["clips"])
+                           c["caption"], overlay=media(c["overlay"]) if c.get("overlay") is not None else None,
+                           overlay_in=c.get("overlay_in", 0), layout=c.get("layout", "single"),
+                           corner=c.get("corner", "br"), fit=c.get("fit", "contain"),
+                           fade_in=c.get("fade_in", 0), fade_out=c.get("fade_out", 0),
+                           caption_size=c.get("caption_size", "normal"),
+                           caption_color=c.get("caption_color", "#ffffff")) for c in data["clips"])
         project = Project(clips, data["ratio"], media(data["music"]) if data["music"] is not None
                           else None, data["music_volume"])
         project.check()
@@ -228,13 +272,15 @@ def seconds(frames: int) -> str:
     return f"{frames / FPS:.9f}"
 
 
-def source_args(c: Clip, start: int) -> list[str]:
+def source_args(path: Path, still: bool, start: int) -> list[str]:
     args = ["-protocol_whitelist", "file"]
-    if c.still:
+    if still:
         args += ["-loop", "1", "-framerate", str(FPS), "-f", "image2", "-pattern_type", "none"]
     elif start:
-        args += ["-ss", seconds(start)]
-    return args + ["-i", str(c.path.resolve())]
+        # Keep decoder preroll. On a low or variable frame-rate source the visible
+        # picture at this timestamp can be the keyframe *before* the seek point.
+        args += ["-noaccurate_seek", "-ss", seconds(start)]
+    return args + ["-i", str(path.resolve())]
 
 
 def caption_font(folder: Path) -> str:
@@ -266,48 +312,134 @@ def caption_font(folder: Path) -> str:
     return ""
 
 
-def picture_filter(clip: Clip, w: int, h: int, folder: Path) -> str:
-    # Preserve display aspect (including anamorphic sources) in a square-pixel output.
-    parts = [f"scale=w='max(2,trunc(min({w},{h}*dar)/2)*2)':"
-             f"h='max(2,trunc(min({h},{w}/dar)/2)*2)'",
-             "setsar=1", f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black"]
-    if clip.caption.strip():
-        # A plain text file keeps punctuation, quotes and '%' out of filter syntax.
-        # Wrap on an approximate display-cell width to keep longer Japanese lines visible.
-        size = max(12, round(min(w, h) * .055))
-        cells = max(8, int(w * 0.85 / (size * .6)))
-        lines = []
-        for paragraph in clip.caption.splitlines():
-            line, width = "", 0
-            for char in paragraph:
-                units = 2 if unicodedata.east_asian_width(char) in "FWA" else 1
-                if width + units > cells:
-                    lines.append(line)
-                    line, width = "", 0
-                line += char
-                width += units
-            lines.append(line)
-        (folder / "caption.txt").write_text("\n".join(lines), encoding="utf-8")
-        parts.append(f"drawtext={caption_font(folder)}textfile=caption.txt:expansion=none:fontsize={size}:"
-                     f"fontcolor=white:box=1:boxcolor=black@0.7:boxborderw={max(3,size//5)}:"
-                     "x=(w-tw)/2:y=h-th-h*0.07:fix_bounds=1")
-    return ",".join(parts)
+def pane_filter(w: int, h: int, fit: str) -> str:
+    # Normalize both panes to square pixels and to the same 30 fps clock. Extending
+    # before resampling also holds the last decoded picture when seeking near EOF.
+    clock = f"tpad=stop_mode=clone:stop=-1,fps={FPS}:start_time=0"
+    if fit == "cover":
+        # Crop before upscaling: an ultrawide input should never require an
+        # intermediate frame wider than the final pane. SAR matters for DVD media.
+        crop = (f"crop=w='min(iw,max(1,round(ih*{w}/{h}/sar)))':"
+                f"h='min(ih,max(1,round(iw*sar*{h}/{w})))':exact=1")
+        return f"{clock},{crop},scale={w}:{h}:alphablend=uniform_color,format=yuv420p,setsar=1"
+    scale = (f"scale=w='max(2,trunc(min({w},{h}*dar)/2)*2)':"
+             f"h='max(2,trunc(min({h},{w}/dar)/2)*2)':alphablend=uniform_color")
+    return f"{clock},{scale},format=yuv420p,setsar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black"
 
 
-def still_frame(c: Clip, info: MediaInfo, ratio: str, frame: int) -> bytes:
-    w, h = dimensions(ratio, 280)
-    if frame < 0 or frame >= c.frames:
-        raise EditorError("プレビュー位置が範囲外です。")
+def caption_filter(clip: Clip, w: int, h: int, folder: Path) -> str:
+    # The text file is literal user text, including quotes, percent signs and newlines.
+    scale = {"small": .045, "normal": .063, "large": .085}[clip.caption_size]
+    size = max(8, round(min(w, h) * scale))
+    cells = max(8, int(w * .85 / (size * .6)))
+    lines = []
+    for paragraph in clip.caption.splitlines():
+        line, width = "", 0
+        for char in paragraph:
+            units = 2 if unicodedata.east_asian_width(char) in "FWA" else 1
+            if width + units > cells:
+                lines.append(line)
+                line, width = "", 0
+            line += char
+            width += units
+        lines.append(line)
+    (folder / "caption.txt").write_text("\n".join(lines), encoding="utf-8")
+    return (f"drawtext={caption_font(folder)}textfile=caption.txt:expansion=none:fontsize={size}:"
+            f"fontcolor=0x{clip.caption_color[1:]}:box=1:boxcolor=black@0.7:boxborderw={max(3,size//5)}:"
+            "x=(w-tw)/2:y=h-th-h*0.07:fix_bounds=1")
+
+
+def scene(c: Clip, primary: MediaInfo, secondary: MediaInfo | None, w: int, h: int,
+          frame: int, folder: Path) -> tuple[list[str], str]:
+    """Build inputs and one video filter graph for a preview, a still or a cut."""
+    if primary.video is None:
+        raise EditorError(f"映像を読み込めません：{c.path.name}")
+    args = source_args(c.path, c.still, c.start + frame)
+    main = f"[0:{primary.video}]"
+    if c.active_overlay:
+        path = c.active_overlay
+        still = path.suffix.lower() in STILLS
+        if secondary is None or secondary.video is None or (not still and not secondary.frames):
+            raise EditorError(f"追加映像を読み込めません：{path.name}")
+        overlay_frame = c.overlay_in + frame
+        start = min(overlay_frame, max(0, secondary.frames - 1))
+        args += source_args(path, still, start)
+        if c.layout == "splitH":
+            left = 2 * round(w / 4)
+            main_box, sub_box = (left, h), (w - left, h)
+            join = "hstack=inputs=2"
+        elif c.layout == "splitV":
+            top = 2 * round(h / 4)
+            main_box, sub_box = (w, top), (w, h - top)
+            join = "vstack=inputs=2"
+        else:
+            main_box = (w, h)
+            sub_box = (2 * round(w * .34 / 2), 2 * round(h * .34 / 2))
+            margin = 2 * round(min(w, h) * .035 / 2)
+            x = margin if c.corner[1] == "l" else w - sub_box[0] - margin
+            y = margin if c.corner[0] == "t" else h - sub_box[1] - margin
+            join = f"overlay=x={x}:y={y}"
+        sub = pane_filter(*sub_box, c.fit)
+        if not still and overlay_frame >= secondary.frames:
+            # The last video sample can fall between two 30 fps ticks. Seek inside
+            # the file, then take the next (padded) tick to hold the true last frame.
+            sub += ",trim=start_frame=1,setpts=PTS-STARTPTS"
+        graph = (f"{main}{pane_filter(*main_box, c.fit)}[base];"
+                 f"[1:{secondary.video}]{sub}[sub];[base][sub]{join}")
+    else:
+        graph = main + pane_filter(w, h, c.fit)
+
+    fade_in, fade_out = c.fades
+    if fade_in or fade_out:
+        # The preview graph starts decoding at the playhead. Shift its time into the
+        # clip while evaluating fades so a snapshot is the same as the export frame.
+        graph += f",settb=1/{FPS},setpts=PTS+{frame}"
+        if fade_in:
+            graph += f",fade=in:st=0:d={seconds(fade_in)}"
+        if fade_out:
+            graph += f",fade=out:st={seconds(c.frames-fade_out)}:d={seconds(fade_out)}"
+        graph += ",setpts=PTS-STARTPTS"
+    if c.caption.strip():
+        graph += "," + caption_filter(c, w, h, folder)
+    return args, graph + "[picture]"
+
+
+def still_frame(c: Clip, info: MediaInfo, ratio: str, frame: int, *, edge: int = 280) -> bytes:
+    c.check()
+    if (not 0 <= frame < c.frames or ratio not in RATIOS
+            or type(edge) is not int or not 32 <= edge <= 1080 or edge % 2):
+        raise EditorError("プレビューの位置または解像度が範囲外です。")
+    w, h = dimensions(ratio, edge)
+    secondary = probe(c.active_overlay) if c.active_overlay else None
     with tempfile.TemporaryDirectory(prefix="koma-frame-") as tmp:
-        vf = picture_filter(c, w, h, Path(tmp))
+        args, vf = scene(c, info, secondary, w, h, frame, Path(tmp))
         result = subprocess.run(
-            [binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin",
-             *source_args(c, c.start + frame), "-map", f"0:{info.video}", "-vf", vf, "-an",
+            [binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", *args,
+             "-filter_complex_threads", "2", "-filter_complex", vf, "-map", "[picture]", "-an",
              "-frames:v", "1", "-threads", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1"],
             cwd=tmp, capture_output=True, timeout=20, **quiet_flags())
         if result.returncode or not result.stdout:
-            raise EditorError("プレビュー画像を取得できません。")
+            raise EditorError("プレビュー画像を取得できません。" +
+                              result.stderr.decode("utf-8", "replace")[-500:])
         return result.stdout
+
+
+def save_frame(project: Project, frame: int, path: Path, edge: int = 720) -> None:
+    project.check()
+    ensure_output(path, project)
+    if edge not in (280, 360, 480, 720, 1080):
+        raise EditorError("対応していない解像度です。")
+    if path.suffix.lower() != ".png":
+        raise EditorError("画像の拡張子を .png にしてください。")
+    if not 0 <= frame < project.frames:
+        raise EditorError("画像として保存するフレームを選んでください。")
+    index, local = project.at(frame)
+    clip = project.clips[index]
+    data = still_frame(clip, probe(clip.path), project.ratio, local, edge=edge)
+    with tempfile.TemporaryDirectory(prefix=".koma-frame-", dir=path.parent) as tmp:
+        staged = Path(tmp) / "frame.png"
+        staged.write_bytes(data)
+        os.replace(staged, path)
 
 
 def run_encoder(args: list[str], folder: Path, stop: threading.Event,
@@ -359,8 +491,9 @@ def render(project: Project, path: Path, edge: int, stop: threading.Event,
         raise Cancelled("書き出しを中止しました。")
     sources = {}
     for c in project.clips:
-        if c.path not in sources:
-            sources[c.path] = probe(c.path)
+        for source in (c.path, c.active_overlay):
+            if source is not None and source not in sources:
+                sources[source] = probe(source)
         info = sources[c.path]
         if info.video is None or c.still != (c.path.suffix.lower() in STILLS):
             raise EditorError(f"映像を読み込めません：{c.path.name}")
@@ -378,16 +511,21 @@ def render(project: Project, path: Path, edge: int, stop: threading.Event,
             label = f"{i + 1}/{len(project.clips)}  {c.path.name}"
             progress(.9 * offset / project.frames, label)
             info = sources[c.path]
-            args = source_args(c, c.start)
+            args, vf = scene(c, info, sources.get(c.active_overlay), w, h, 0, folder)
             if info.audio is None or c.still:
+                audio = "2:a:0" if c.active_overlay else "1:a:0"
                 args += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-                audio = "1:a:0"
             else:
                 audio = f"0:{info.audio}"
             name = f"clip-{i:06d}.mkv"
-            vf = picture_filter(c, w, h, folder) + f",fps={FPS},tpad=stop_mode=clone:stop=-1,format=yuv420p"
             af = f"aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,volume={c.volume/100},apad"
-            args += ["-map", f"0:{info.video}", "-map", audio, "-vf", vf, "-af", af,
+            fade_in, fade_out = c.fades
+            if fade_in:
+                af += f",afade=in:st=0:d={seconds(fade_in)}"
+            if fade_out:
+                af += f",afade=out:st={seconds(c.frames-fade_out)}:d={seconds(fade_out)}"
+            args += ["-filter_complex_threads", "2", "-filter_complex", vf,
+                     "-map", "[picture]", "-map", audio, "-af", af,
                      "-t", seconds(c.frames), "-c:v", "libx264", "-preset", "veryfast",
                      "-crf", "20", "-bf", "0", "-threads", "2", "-c:a", "pcm_s16le", name]
             run_encoder(args, folder, stop, c.frames, lambda f: progress(
